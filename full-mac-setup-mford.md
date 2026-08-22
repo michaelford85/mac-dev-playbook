@@ -4,85 +4,113 @@ There are some things in life that just can't be automated... or aren't 100% wor
 
 This document covers that, at least in terms of setting up a brand new Mac out of the box.
 
-These instructions assume that the playbook and ansible are installed on a remote linux machine.
+**Scope:** this is the from-scratch rebuild runbook for the *personal* machines (M1 MacBook
+Pro, Mac mini). The work Mac is never reformatted — see [Work Mac](#work-mac) at the end.
 
-The default location for all necessary files in Dropbox is: 
+Two machines are involved throughout, and it matters which one you are typing on:
+
+- **Control machine** — the Linux box that has Ansible and this repo. Everything
+  `ansible-*` runs here.
+- **Target Mac** — the machine being built. Everything `brew`, `defaults`, and GUI runs here.
+
+The default location for all necessary files in Dropbox is:
 - In the Dropbox GUI: `/Dropbox/My Documents/Macbook Ansible Restore`
 - On the target Mac: `{{ dropbox_local_path }}/My Documents/Macbook Ansible Restore`
   - Where `{{ dropbox_local_path }}` is the path to the Dropbox folder on the target machine, that you should also specify in the `config.yml` file.
 
+## Picking a config profile
+
+The repo ships two profile files. Neither is used directly — **copy the one you want over
+`config.yml`**, which is gitignored and is the only file the playbook reads:
+
+```bash
+cp config_personal.yml config.yml   # M1 MacBook Pro, Mac mini
+cp config_work.yml     config.yml   # M4 work MacBook Pro
+```
+
+Each profile declares `config_profile:` (`personal` or `work`). `main.yml` asserts that this
+matches the target's inventory group and aborts on the first task if it doesn't, so a
+mis-copied config can no longer silently provision the wrong machine. A **missing**
+`config.yml` is also a hard failure rather than a silent fall back to `default.config.yml`.
+
+Inventory groups: `macbook`, `macmini` (both children of `personal_macs`), and `work_mac`.
+Always pass `--limit`.
+
 ## Initial configuration of a brand new Mac
 
-### Pre-automation Tasks
+### Pre-automation Tasks — on the target Mac
+
 Before starting, I completed Apple's mandatory macOS setup wizard (creating a local user account, and optionally signing into my iCloud account). Once on the macOS desktop, I do the following (in order):
 
   - SSH setup.
-    - Manually copy the private SSH key that are needed to log into the remote Ansible machine, from Dropbox (via Airdrop or Web GUI) at `/Dropbox/My Documents/SSH keys/Home Lab/fordlab.pem`.
+    - Manually copy the private SSH key that is needed to log into the remote Ansible machine, from Dropbox (via Airdrop or Web GUI) at `/Dropbox/My Documents/SSH Keys/Home Lab/fordlab.pem`.
   - Turn on [Remote Login](https://support.apple.com/guide/mac-help/allow-a-remote-computer-to-access-your-mac-mchlp1066/mac) and [Screen Sharing](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac) in Settings on Target Mac
-  - Ensure that the approprpiate SSH Public key (at `/Dropbox/My Documents/SSH keys/Home Lab/fordlab.pub`) that allows remote access is populated in `~/.ssh/authorized_keys` on the target Mac.
+  - Ensure that the appropriate SSH Public key (at `/Dropbox/My Documents/SSH Keys/Home Lab/fordlab.pub`) that allows remote access is populated in `~/.ssh/authorized_keys` on the target Mac.
   - Sign into:
     - iCloud
     - iMessage
     - Mac App Store
   - Ensure Apple's command line tools are installed (`xcode-select --install` to launch the installer)
+    - The `elliotweiser.osx-command-line-tools` role does this too, but `git` is needed
+      before the Homebrew role can clone anything, so do it by hand first.
   - Install homebrew:
     - `$ /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`
+    - Same reasoning: the playbook can install Homebrew, but several roles assume `brew`
+      already exists on the `PATH`.
+
+### Pre-automation Tasks — on the control machine
+
   - Install the ansible collections and roles required:
     - `$ ansible-galaxy install -r <repository root>/requirements.yml`
+  - Put `config.yml` and `inventory` in place. Both are gitignored; copies live in Dropbox at
+    `/Dropbox/My Documents/Macbook Ansible Restore/mac-dev-playbook_config_file`.
+    - `config.yml` is a copy of `config_personal.yml` — see [Picking a config profile](#picking-a-config-profile).
+    - Confirm the target's IP in `inventory` matches reality; these are DHCP addresses and have moved before.
   - Specify the privilege escalation password for your target machines. You have several options:
     - Make the playbook query you for the become password when running the main.yml file, with the argument `--ask-become-pass`
     - Specify the `ansible_become_password` variable in the `config.yml` file.
     - If you are running the playbook on multiple macs, and they have different passwords, you can set the inventory variable `ansible_become_pass`.
-  <!-- - Make the following role tweaks:
-    - **<repository root>/roles/geerlingguy.dotfiles/tasks/main.yml**:
-      - For the task `Ensure dotfiles repository is cloned locally`, add `force: true` to the git module arguments.
-        - ```
-            
-              - name: Ensure dotfiles repository is cloned locally.
-                git:
-                  repo: "{{ dotfiles_repo }}"
-                  dest: "{{ dotfiles_repo_local_destination }}"
-                  version: "{{ dotfiles_repo_version }}"
-                  accept_hostkey: "{{ dotfiles_repo_accept_hostkey }}"
-                  force: true
-                become: false
-          ```
-    - **<repository root>/roles/ansible-role-dock/tasks/remove.yml**:
-      - Comment out the task `Dockutil | Removing items`.
-        - ```
-              # - name: Dockutil | Removing items
-              #   ansible.builtin.shell: "{{ lookup('template', './templates/remove.j2') | replace('\n', '') | trim }}"
-              #   loop_control:
-              #     label: "{{ item.item }}"
-              #   changed_when: false
-              #   when: dock_dockitems_to_remove is defined and (dock_dockitems_to_remove | length > 0)
-              #   tags:
-              #     - dock-remove
-          ```  -->
-            
 
 ### Automated Installations
 
-- Ensure that `config.yml` and `inventory` is in the cloned repository, sourced from Dropbox:
-    `/Dropbox/My Documents/Macbook Ansible Restore/mac-dev-playbook_config_file`
-- Run the playbook remotely with `--tags homebrew, sudoers --skip-tags "terminal, osx, sublime-text, extra-package, cleanmac"`.
-  - `$ ansible-playbook main.yml  --tags "homebrew,sudoers" --skip-tags "terminal, osx, sublime-text, extra-packages, cleanmac"`
-  - If there are errors, you may need to finish up other tasks like installing 'old-fashioned' apps first
-- Install old-fashioned apps:
+Run everything from the control machine. `--limit` is not optional — without it you would
+target every personal Mac at once.
+
+- **First pass — Homebrew and sudoers.**
+  - `$ ansible-playbook main.yml --limit macbook --tags "homebrew,sudoers"`
+  - Selecting tags is safer than skipping them: anything not tagged is filtered out before
+    its conditions are ever evaluated.
+  - If there are errors, you may need to finish up other tasks like installing 'old-fashioned' apps first.
+
+- **Trust the HashiCorp tap** (one-time, on the target Mac). Homebrew silently *ignores*
+  untrusted third-party taps, so without this `packer` and `terraform` quietly fall back to
+  the older homebrew-core formulae instead of failing:
+  - `$ brew trust --formula hashicorp/tap/packer hashicorp/tap/terraform`
+  - `tasks/homebrew-trust.yml` also does this, but it can't run under `--check`, so doing it
+    by hand once makes dry runs meaningful.
+
+- **Install old-fashioned apps** (on the target Mac). These are installed by hand, not by
+  Homebrew. Several of them also appear in `homebrew_cask_uninstalled_apps` — that is
+  deliberate, and removes the *cask* version so the manual install is the only copy:
   - [Insta360 Link](https://www.insta360.com/download/insta360-link)
   - [Google Chat](https://chat.google.com/download/) from within Brave Browser
   - [VMWare Fusion Player](https://customerconnect.vmware.com/en/evalcenter?p=fusion-player-personal-13) (dmg file and license are in DropBox)
   - [MakeMKV](https://www.makemkv.com/) (License Key is in 1Password)
   - [Logi Options Plus](https://www.logitech.com/en-us/software/logi-options-plus.html)
-- Set up Dropbox and sync the following folders:
+  - [Docker Desktop](https://www.docker.com/products/docker-desktop/) — must be installed *and* uninstalled manually
+
+- **Set up Dropbox and sync the following folders** (on the target Mac). Do this before the
+  `post` pass, which reads SSH keys and configs out of Dropbox:
   - `{{ dropbox_local_path }}/apps/`
   - `{{ dropbox_local_path }}/My Documents/Macbook Ansible Restore/`
-- Run the playbook remotely with `--skip-tags homebrew, post --skip-tags "terminal, osx, sublime-text, extra-packages, cleanmac"`.
-  - `$ ansible-playbook main.yml  --skip-tags "homebrew,post" --skip-tags "terminal, osx, sublime-text, extra-packages, cleanmac"`
+
+- **Second pass — dotfiles, App Store apps, and the Dock.**
+  - `$ ansible-playbook main.yml --limit macbook --tags "dotfiles,mas,dock"`
   - NOTE: The Dock may not show updates after this; in order to show the changes, run the following command in the Mac Terminal:
     - `killall Dock`
     - This command will terminate the Dock process, and macOS will automatically restart it. Any changes applied to the Dock should be resolved after this command.
-
+  - The Dock is rebuilt from scratch every run (`dock_dockitems_erase_all: true`), so anything
+    added by hand and not listed in `dock_dockitems` is removed.
 
 ### Post Automation Manual Processes
 - Finder Settings:
@@ -90,7 +118,7 @@ Before starting, I completed Apple's mandatory macOS setup wizard (creating a lo
     - `$ defaults write com.apple.Finder AppleShowAllFiles true`
     - `$ killall Finder`
   - Finder Favorites Sidebar
-    - ![Finder Favorites](./images/finder_favorites.png) 
+    - ![Finder Favorites](./images/finder_favorites.png)
     - Remove Recent
     - Add:
       - ~/.ssh
@@ -107,9 +135,7 @@ Before starting, I completed Apple's mandatory macOS setup wizard (creating a lo
     - Privacy
       - Screen Recording
         - Give the following apps permissions
-          - Amazon Chime
           - Brave Browser
-          - FaceTime
           - Google Chrome
           - Microsoft Teams
           - WebEx
@@ -120,10 +146,10 @@ Before starting, I completed Apple's mandatory macOS setup wizard (creating a lo
       - Upper Left: `Notification Center`
       - Lower Left: `Lock Screen`
       - Upper Right: `-`
-      - Lower Right: `Put Display to Sleep` 
+      - Lower Right: `Put Display to Sleep`
   - Touch ID & Password
     - Add Fingerprints for TouchID
-    - Allow Apple Watch to Unlock Mac   
+    - Allow Apple Watch to Unlock Mac
   - Internet Accounts
     - Set up Google Account and sync contacts and calendar with Mac
   - Trackpad
@@ -152,8 +178,6 @@ Before starting, I completed Apple's mandatory macOS setup wizard (creating a lo
   - Notifications
     - Home
       - Play Sound for notification: `disable`
-- iMessage
-  - Turn off sound for iMessage
 - Google Chrome/Brave Browser:
   - Install Google Chrome/Brave Browser extensions (list in DropBox)
   - Import Google Chrome/Brave Browser bookmarks from Dropbox
@@ -171,8 +195,9 @@ Before starting, I completed Apple's mandatory macOS setup wizard (creating a lo
   - ![Blu Ray and DVD Settings](./images/dvd_blu_ray.png)
 - Wallpaper
   - Located in `{{ dropbox_local_path }}/My Documents/Desktop Backgrounds`
-- Run the playbook remotely with `--tags "post" --skip-tags "terminal, osx, sublime-text, extra-packages, cleanmac"`.
-  - `$ ansible-playbook main.yml  --tags "post" --skip-tags "terminal, osx, sublime-text, extra-packages, cleanmac"` 
+- **Third pass — post-provision tasks.** Run last; these copy SSH keys and configs out of
+  Dropbox, so Dropbox must be fully synced first.
+  - `$ ansible-playbook main.yml --limit macbook --tags "post"`
 
 ### Manual Application Configurations
 - Instructions and images found in Dropbox at `{{ dropbox_local_path }}/My Documents/Macbook Ansible Restore/apps`
@@ -185,7 +210,8 @@ Before starting, I completed Apple's mandatory macOS setup wizard (creating a lo
   - Chrome
   - Brave
   - Wireguard
-
+  - Texty (pair with the Android phone)
+  - Ente Auth (sign in and restore the vault)
 
 ### Macbook-specific manual configuration
 - Instructions and images found in Dropbox at `{{ dropbox_local_path }}/My Documents/Macbook Ansible Restore/apps`
@@ -194,11 +220,47 @@ Before starting, I completed Apple's mandatory macOS setup wizard (creating a lo
 ### Other MacOS App Notes
 - Found at this Markdown file: [Mac Application Setup Notes](./mac-app-notes-mford.md)
 
+## Checking for drift
+
+`drift.yml` is read-only — it installs, upgrades, and removes nothing. It reports what
+`config.yml` declares versus what is actually installed, so you can decide what to change in
+the profile file:
+
+```bash
+ansible-playbook drift.yml --limit personal_macs
+```
+
+Reports land in `drift-reports/<host>.md` (gitignored). Three buckets per category:
+*declared but not installed*, *installed but not declared* (with a paste-ready YAML block),
+and *declared for removal but still present*.
+
+Use it after any hand-installed app, and before a rebuild, to make sure the profile still
+describes the machine.
+
+## Work Mac
+
+The M4 is never reformatted; the goal there is drift detection, not enforcement. Use
+`config_work.yml` and `drift.yml`, and be deliberate about `main.yml` — `cleanmac`,
+`dock` (which erases the Dock), and `sudoers` all make changes you probably do not want on a
+corporate machine.
+
+```bash
+cp config_work.yml config.yml
+ansible-playbook drift.yml --limit work_mac
+```
+
+If you do want to touch the Dock there, `--tags dock-add` validates and adds items without
+ever running `dockutil --remove all` (that task is tagged `dock-remove`), so the existing
+Dock survives:
+
+```bash
+ansible-playbook main.yml --limit work_mac --tags dock-add
+```
+
 ## When formatting old Mac
-  - Follow Apple's guide (TODO)
+  - [Apple: What to do before you sell, give away, or trade in your Mac](https://support.apple.com/en-us/102437)
+  - Sign out of iCloud, iMessage, and the App Store, then Erase All Content and Settings.
 
 ## Todo list for post provision automation
-- Apps to Configure 
+- Apps to Configure
   - Alcove
-
-

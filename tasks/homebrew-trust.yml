@@ -1,0 +1,38 @@
+---
+# Homebrew requires explicit trust for third-party taps. An untrusted tap is
+# silently IGNORED -- `brew install terraform` quietly falls back to the older
+# homebrew-core formula rather than failing, which is exactly the kind of drift
+# a from-scratch rebuild is supposed to prevent.
+#
+# Neither the geerlingguy.mac.homebrew role nor community.general.homebrew_tap
+# can express trust, and the role installs formulae in one block, so the tap has
+# to be added and trusted before the role runs. Hence pre_tasks.
+
+- name: Check whether Homebrew is available yet.
+  ansible.builtin.command: which brew
+  register: brew_present
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Tap and trust third-party Homebrew taps.
+  when:
+    - brew_present.rc == 0
+    - (homebrew_taps | default([]) | length > 0) or
+      (homebrew_trusted_formulae | default([]) | length > 0)
+  block:
+    - name: Ensure third-party taps are tapped.
+      community.general.homebrew_tap:
+        tap: "{{ item.name | default(item) }}"
+        url: "{{ item.url | default(omit) }}"
+        state: present
+      loop: "{{ homebrew_taps | default([]) }}"
+
+    # Homebrew recommends trusting specific formulae over whole taps, since
+    # whole-tap trust also covers everything the tap adds in future.
+    - name: Trust specific formulae from third-party taps.
+      ansible.builtin.command: "brew trust --formula {{ item }}"
+      loop: "{{ homebrew_trusted_formulae | default([]) }}"
+      register: brew_trust
+      changed_when: false
+      failed_when: brew_trust.rc != 0

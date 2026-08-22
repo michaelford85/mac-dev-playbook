@@ -1,0 +1,134 @@
+# Package drift — {{ inventory_hostname }}
+
+- **Profile:** `{{ config_profile }}` (config.yml)
+- **Groups:** {{ group_names | join(', ') }}
+- **Generated:** {{ ansible_facts['date_time'].iso8601 }}
+- **macOS:** {{ ansible_facts['distribution_version'] | default('unknown') }} ({{ ansible_facts['machine'] }})
+
+Read-only report. Nothing was installed, upgraded, or removed.
+
+---
+
+## Homebrew formulae
+
+### Declared but not installed — {{ formulae_missing | length }}
+{% if formulae_missing %}
+In `homebrew_installed_packages` but absent from `brew list --formula`. Either the
+install failed, the formula was renamed upstream, or you removed it by hand and the
+config is now stale.
+{% for f in formulae_missing %}
+- `{{ f }}`
+{% endfor %}
+{% else %}
+_None._
+{% endif %}
+
+### Installed on request but not declared — {{ formulae_unmanaged | length }}
+{% if formulae_unmanaged %}
+You ran `brew install` for these since the last playbook run. Add them to the config
+or they will not survive a rebuild:
+
+```yaml
+{% for f in formulae_unmanaged %}
+  - {{ f }}
+{% endfor %}
+```
+{% else %}
+_None._
+{% endif %}
+
+### Declared for removal but still present — {{ formulae_lingering | length }}
+{% if formulae_lingering %}
+Listed in `homebrew_uninstalled_packages` yet still installed — usually means
+something else depends on them, or they were reinstalled as a dependency.
+{% for f in formulae_lingering %}
+- `{{ f }}`
+{% endfor %}
+{% else %}
+_None._
+{% endif %}
+
+---
+
+## Homebrew casks
+
+### Declared but not installed — {{ casks_missing | length }}
+{% if casks_missing %}
+{% for c in casks_missing %}
+- `{{ c }}`
+{% endfor %}
+{% else %}
+_None._
+{% endif %}
+
+### Installed but not declared — {{ casks_unmanaged | length }}
+{% if casks_unmanaged %}
+```yaml
+{% for c in casks_unmanaged %}
+  - {{ c }}
+{% endfor %}
+```
+{% else %}
+_None._
+{% endif %}
+
+### Declared for removal but still present — {{ casks_lingering | length }}
+{% if casks_lingering %}
+These are in `homebrew_cask_uninstalled_apps` and still on the machine. If you
+installed them manually rather than via brew, the uninstall is a no-op and the
+config entry is misleading — drop it.
+{% for c in casks_lingering %}
+- `{{ c }}`
+{% endfor %}
+{% else %}
+_None._
+{% endif %}
+
+---
+
+## Mac App Store
+
+{% macro mas_name(id) %}{{ (mas_raw.stdout_lines | select('search', '^\s*' ~ id ~ '\s') | first | default('')) | regex_replace('^\\s*\\d+\\s+(.*?)(\\s+\\(.*\\))?\\s*$', '\\1') | trim }}{% endmacro %}
+### Declared but not installed — {{ mas_missing | length }}
+{% if mas_missing %}
+{% for a in mas_missing %}
+- `{{ a }}` — {{ (mas_installed_apps | selectattr('id', 'equalto', a | int) | map(attribute='name') | first | default('?')) }}
+{% endfor %}
+{% else %}
+_None._
+{% endif %}
+
+### Installed but not declared — {{ mas_unmanaged | length }}
+{% if mas_unmanaged %}
+Paste-ready for `mas_installed_apps`:
+
+```yaml
+{% for a in mas_unmanaged %}
+  - { id: {{ a }}, name: "{{ mas_name(a) }}" }
+{% endfor %}
+```
+{% else %}
+_None._
+{% endif %}
+
+### Declared for removal but still present — {{ mas_lingering | length }}
+{% if mas_lingering %}
+{% for a in mas_lingering %}
+- `{{ a }}` — {{ mas_name(a) }}
+{% endfor %}
+{% else %}
+_None._
+{% endif %}
+
+---
+
+## Caveats
+
+- `brew leaves --installed-on-request` omits a formula you installed by hand that
+  something else has since come to depend on. Such a formula will not appear under
+  "installed on request but not declared". Cross-check with
+  `brew list --formula` if a specific package matters.
+- Homebrew aliases show under their canonical name, so a config entry can read as
+  "missing" when the package is present under a different token
+  (`pkg-config` → `pkgconf` is the live example in this repo).
+- `mas list` only sees apps the Mac App Store installed for the signed-in account.

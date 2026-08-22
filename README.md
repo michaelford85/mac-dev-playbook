@@ -106,19 +106,32 @@ ansible --version
    source .venv/bin/activate
    ```
 
-3. Install required Ansible roles:
+3. Install required Ansible roles and collections:
 
    ```bash
    ansible-galaxy install -r requirements.yml
    ```
 
-4. Run the playbook:
+4. Put a config profile in place. **`config.yml` is required** — the playbook fails
+   immediately without it rather than silently falling back to `default.config.yml`:
 
    ```bash
-   ansible-playbook main.yml --ask-become-pass
+   cp config_personal.yml config.yml
+   ```
+
+5. Run the playbook against a specific host or group:
+
+   ```bash
+   ansible-playbook main.yml --limit macbook --skip-tags "extra-packages,cleanmac" --ask-become-pass
    ```
 
    Enter your macOS account password when prompted for the **BECOME** password.
+
+> **Why the `--skip-tags`:** `tasks/extra-packages.yml` loops over `composer_packages`,
+> `npm_packages`, `pip_packages`, and `gem_packages`, none of which are defined outside
+> `tests/config.yml`, so it aborts the run. The `cleanmac` role is unguarded and deletes
+> `~/Library/Caches`, `~/.Trash`, and every `.dmg` in `~/Downloads`. Selecting tags with
+> `--tags` is safer still — see [Running a Specific Set of Tagged Tasks](#running-a-specific-set-of-tagged-tasks).
 
 > **Note**: If Homebrew-related tasks fail, you may need to accept Xcode’s license or resolve a Brew issue. Run:
 >
@@ -141,13 +154,20 @@ Or via command line:
 sudo systemsetup -setremotelogin on
 ```
 
-Edit the `inventory` file and replace `127.0.0.1` with:
+Add the host to the `inventory` file under the appropriate group:
 
-```text
-<ip_or_hostname> ansible_user=<ssh_username>
+```ini
+[macbook]
+10.0.30.21  ansible_user=mford ansible_ssh_private_key_file=~/.ssh/fordlab.pem ansible_python_interpreter=/opt/homebrew/bin/python3
+
+[personal_macs:children]
+macbook
+macmini
 ```
 
-If SSH keys are not used, add `--ask-pass` when running `ansible-playbook`.
+The play targets `personal_macs:work_mac`, so a host outside those groups is never picked
+up. `inventory` is gitignored. If SSH keys are not used, add `--ask-pass` when running
+`ansible-playbook`.
 
 ---
 
@@ -156,35 +176,82 @@ If SSH keys are not used, add `--ask-pass` when running `ansible-playbook`.
 Run only selected portions of the playbook using tags:
 
 ```bash
-ansible-playbook main.yml -K --tags "dotfiles,homebrew"
+ansible-playbook main.yml --limit macbook -K --tags "dotfiles,homebrew"
 ```
 
-Available tags include: `dotfiles`, `homebrew`, `mas`, `extra-packages`, `osx`.
+Available tags: `homebrew`, `dotfiles`, `mas`, `dock`, `cleanmac`, `sudoers`, `terminal`,
+`osx`, `sublime-text`, `extra-packages`, `post`.
+
+Selecting with `--tags` is safer than excluding with `--skip-tags`, because an unselected
+task is filtered out before its loops and conditions are ever evaluated.
+
+The Dock role also exposes `dock-add`, `dock-remove`, `dock-move`, `dock-validate`, and
+`dock-install`. `--tags dock-add` is the **non-destructive** option: it validates and adds
+items, but never reaches the `dockutil --remove all` task, which is tagged `dock-remove`.
+Use it on any machine whose existing Dock you want to keep.
 
 ---
 
-## Overriding Defaults
+## Config Profiles
 
-You can override any defaults from `default.config.yml` by creating a `config.yml` file. Example:
+`default.config.yml` holds defaults. The active configuration is `config.yml`, which is
+**required** and gitignored. Two profiles are kept in the repo and copied over it:
 
-```yaml
-homebrew_installed_packages:
-  - cowsay
-  - git
-  - go
+| Profile | Machines | Intent |
+| --- | --- | --- |
+| `config_personal.yml` | M1 MacBook Pro, Mac mini | Stateless — rebuilt from scratch, enforcement wanted |
+| `config_work.yml` | M4 work MacBook Pro | Never reformatted — watch for drift |
 
-mas_installed_apps:
-  - { id: 443987910, name: "1Password" }
-  - { id: 498486288, name: "Quick Resizer" }
-  - { id: 557168941, name: "Tweetbot" }
-  - { id: 497799835, name: "Xcode" }
+```bash
+cp config_personal.yml config.yml
 ```
+
+Each declares `config_profile:` (`personal` or `work`). `main.yml` asserts that it matches
+the target's inventory group and aborts on the first task if it doesn't, so a mis-copied
+profile can't silently provision the wrong machine.
+
+Host-specific packages layer on top of the shared lists, keyed by inventory group:
+`homebrew_macbook_packages`, `homebrew_macmini_cask_apps`, and so on.
 
 Dotfiles are installed by default. Disable with:
 
 ```yaml
 configure_dotfiles: no
 ```
+
+### Third-party Homebrew taps
+
+Homebrew silently **ignores** untrusted taps — `brew install terraform` quietly falls back
+to the older homebrew-core formula instead of failing. Declare both the tap and the
+formulae to trust:
+
+```yaml
+homebrew_taps:
+  - hashicorp/tap
+
+homebrew_trusted_formulae:
+  - hashicorp/tap/packer
+  - hashicorp/tap/terraform
+```
+
+`tasks/homebrew-trust.yml` applies these in `pre_tasks`, before the Homebrew role installs
+anything. It cannot run under `--check` (trusting a tap is a state change), so run it once
+by hand on a new machine if you want dry runs to be meaningful.
+
+---
+
+## Checking for Drift
+
+`drift.yml` is read-only — it installs, upgrades, and removes nothing:
+
+```bash
+ansible-playbook drift.yml --limit personal_macs
+```
+
+It reports what `config.yml` declares against what is actually installed, in three buckets
+per category (Homebrew formulae, casks, Mac App Store): *declared but not installed*,
+*installed but not declared* — with a paste-ready YAML block — and *declared for removal but
+still present*. Reports are written to `drift-reports/<host>.md`, which is gitignored.
 
 ---
 
@@ -210,7 +277,7 @@ You can also run macOS itself inside a VM, for at least some of the required tes
 
 Check out [Master Ansible](https://teachmeansible.com/), which teaches you how to automate almost anything with Ansible.
 
-This project is continuously tested on GitHub Actions macOS runners.
+
 ---
 
 ## Author

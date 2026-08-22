@@ -16,13 +16,24 @@ configure_sudoers: true
 #   If set to `false`, the terminal settings will not be configured.
 configure_terminal: false
 
+# Variable: configure_osx
+# Description: Runs the `.osx` dotfiles script (tasks/osx.yml). Left defined and
+#              false on purpose: the task stays available, but an undefined
+#              variable in a `when:` is a hard failure, not a skip.
+configure_osx: false
+
+# Variable: configure_sublime
+# Description: Configures Sublime Text (tasks/sublime-text.yml). Defined and
+#              false for the same reason as configure_osx.
+configure_sublime: false
+
 # The local path where the Dropbox folder is located.
 # This variable specifies the path to the Dropbox folder on the local machine.
-# It uses the `ansible_user_id` variable to dynamically construct the path based on the current user.
-dropbox_local_path: "/Users/{{ ansible_user_id }}/Library/CloudStorage/Dropbox"
+# It uses the `ansible_facts['user_id']` variable to dynamically construct the path based on the current user.
+dropbox_local_path: "/Users/{{ ansible_facts['user_id'] }}/Library/CloudStorage/Dropbox"
 
 # The `home_path` variable specifies the path to the home directory of the user running the Ansible playbook.
-home_path: "/Users/{{ ansible_user_id }}"
+home_path: "/Users/{{ ansible_facts['user_id'] }}"
 
 
 # The version of ansible to install in the ~/venvs/absible virtual environment on the destination mac.
@@ -175,6 +186,15 @@ homebrew_taps: []
 # - homebrew/core
 # - homebrew/cask
 
+# Variable: homebrew_trusted_formulae
+# Description: Fully-qualified formulae from third-party taps to pass to
+#              `brew trust --formula`. Homebrew ignores untrusted taps silently,
+#              so anything installed from a tap must be listed here. Trusting
+#              named formulae is narrower than trusting a whole tap.
+# Example: homebrew_trusted_formulae:
+#            - hashicorp/tap/terraform
+homebrew_trusted_formulae: []
+
 # Variable: homebrew_cask_apps
 # Description: This variable is used to specify a list of Homebrew Cask applications to be installed.
 #              Homebrew Cask is a package manager for macOS that allows you to install applications
@@ -238,8 +258,8 @@ mas_upgrade_all_apps: false
 dotfiles_repo: "https://github.com/michaelford85/dotfiles.git"
 dotfiles_repo_version: master
 dotfiles_repo_accept_hostkey: false
-dotfiles_repo_local_destination: "/Users/{{ ansible_user_id }}/Documents/dotfiles"
-dotfiles_home: "/Users/{{ ansible_user_id }}"
+dotfiles_repo_local_destination: "/Users/{{ ansible_facts['user_id'] }}/Documents/dotfiles"
+dotfiles_home: "/Users/{{ ansible_facts['user_id'] }}"
 dotfiles_files:
   - .zshrc
   - .vimrc

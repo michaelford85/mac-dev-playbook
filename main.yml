@@ -1,47 +1,66 @@
 ---
 - name: Configure hosts.
-  hosts: all
+  # Explicit groups rather than `all`, so an ungrouped inventory host can never
+  # be swept into a run. Narrow further at runtime with --limit.
+  hosts: personal_macs:work_mac
   gather_facts: true
 
   vars_files:
     - default.config.yml
 
   environment:
-    # PATH: "/opt/homebrew/bin:/opt/homebrew/sbin:{{ ansible_env.PATH }}"
+    # PATH: "/opt/homebrew/bin:/opt/homebrew/sbin:{{ ansible_facts['env'].PATH }}"
     PATH: "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
   pre_tasks:
+    # A direct include, not a fileglob: a missing config.yml must fail loudly
+    # rather than silently falling back to default.config.yml.
     - name: Include playbook configuration.
-      include_vars: "{{ item }}"
-      with_fileglob:
-        - "{{ playbook_dir }}/config.yml"
+      ansible.builtin.include_vars: "{{ playbook_dir }}/config.yml"
       tags: ['always']
+
+    - name: Assert the correct config profile is in place.
+      ansible.builtin.assert:
+        that:
+          - config_profile is defined
+          - (config_profile == 'work') == ('work_mac' in group_names)
+        fail_msg: >-
+          config.yml holds the '{{ config_profile | default("MISSING") }}' profile,
+          but {{ inventory_hostname }} is in groups {{ group_names }}.
+          Copy the matching config_<profile>.yml over config.yml before running.
+        success_msg: >-
+          Using the '{{ config_profile }}' profile for {{ inventory_hostname }}.
+        quiet: true
+      tags: ['always']
+
+    - name: Ensure third-party taps are tapped and trusted.
+      ansible.builtin.import_tasks: tasks/homebrew-trust.yml
+      tags: ['homebrew']
 
   # - name: Ensure .zprofile exists
   #   ansible.builtin.copy:
   #     content: ""
-  #     dest: "/Users/{{ ansible_user_id }}/.zprofile"
+  #     dest: "/Users/{{ ansible_facts['user_id'] }}/.zprofile"
   #     force: false
 
   # - name: Ensure brew path in ~/.zprofile
   #   ansible.builtin.lineinfile:
   #     state: present
-  #     path: "/Users/{{ ansible_user_id }}/.zprofile"
-  #     line: eval "$({{ (ansible_machine == 'arm64') | ternary('/opt/homebrew', '/usr/local') }}/bin/brew shellenv)"
+  #     path: "/Users/{{ ansible_facts['user_id'] }}/.zprofile"
+  #     line: eval "$({{ (ansible_facts['machine'] == 'arm64') | ternary('/opt/homebrew', '/usr/local') }}/bin/brew shellenv)"
   #   tags: ['homebrew']
 
   # - name: Ensure dock path in ~/.zprofile
   #   ansible.builtin.lineinfile:
   #     state: present
-  #     path: "/Users/{{ ansible_user_id }}/.zprofile"
-  #     line: eval "$({{ (ansible_machine == 'arm64') | ternary('/opt/homebrew', '/usr/local') }}/bin/dockutil shellenv)"
+  #     path: "/Users/{{ ansible_facts['user_id'] }}/.zprofile"
+  #     line: eval "$({{ (ansible_facts['machine'] == 'arm64') | ternary('/opt/homebrew', '/usr/local') }}/bin/dockutil shellenv)"
   #   tags: ['dock']
 
   roles:
     - role: elliotweiser.osx-command-line-tools
     - role: geerlingguy.mac.homebrew
       tags: ['homebrew']
-      when: "'work_mac' not in group_names"
     - role: geerlingguy.dotfiles
       when: configure_dotfiles
       tags: ['dotfiles']
@@ -65,7 +84,7 @@
       loop: "{{ homebrew_macmini_packages }}"
       when: "'macmini' in group_names"
       become: true
-      become_user: "{{ ansible_user_id }}"
+      become_user: "{{ ansible_facts['user_id'] }}"
       tags: ['homebrew']
 
     - name: Install MacBook-only Homebrew formulae
@@ -75,7 +94,7 @@
       loop: "{{ homebrew_macbook_packages }}"
       when: "'macbook' in group_names"
       become: true
-      become_user: "{{ ansible_user_id }}"
+      become_user: "{{ ansible_facts['user_id'] }}"
       tags: ['homebrew']
 
     - name: Install Work Mac-only Homebrew formulae
@@ -85,7 +104,7 @@
       loop: "{{ homebrew_work_mac_packages }}"
       when: "'work_mac' in group_names"
       become: true
-      become_user: "{{ ansible_user_id }}"
+      become_user: "{{ ansible_facts['user_id'] }}"
       tags: ['homebrew']
 
     # Install host-specific Homebrew casks
@@ -96,7 +115,7 @@
       loop: "{{ homebrew_macmini_cask_apps }}"
       when: "'macmini' in group_names"
       become: true
-      become_user: "{{ ansible_user_id }}"
+      become_user: "{{ ansible_facts['user_id'] }}"
       tags: ['homebrew']
 
     - name: Install MacBook-only Homebrew casks
@@ -106,7 +125,7 @@
       loop: "{{ homebrew_macbook_cask_apps }}"
       when: "'macbook' in group_names"
       become: true
-      become_user: "{{ ansible_user_id }}"
+      become_user: "{{ ansible_facts['user_id'] }}"
       tags: ['homebrew']
 
     - name: Install Work Mac-only Homebrew casks
@@ -116,7 +135,7 @@
       loop: "{{ homebrew_work_mac_cask_apps }}"
       when: "'work_mac' in group_names"
       become: true
-      become_user: "{{ ansible_user_id }}"
+      become_user: "{{ ansible_facts['user_id'] }}"
       tags: ['homebrew']
 
     - ansible.builtin.debug:
