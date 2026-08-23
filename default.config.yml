@@ -27,6 +27,15 @@ configure_osx: false
 #              false for the same reason as configure_osx.
 configure_sublime: false
 
+# Variable: configure_cleanmac
+# Description: Runs the destructive cleanmac role -- it empties ~/.Trash,
+#              deletes ~/Library/Caches and /Library/Caches, and removes every
+#              .dmg from ~/Downloads, all with changed_when: false so the output
+#              does not report it. Defaults to false: opt in deliberately with
+#              `-e configure_cleanmac=true`, rather than relying on remembering
+#              --skip-tags cleanmac.
+configure_cleanmac: false
+
 # The local path where the Dropbox folder is located.
 # This variable specifies the path to the Dropbox folder on the local machine.
 # It uses the `ansible_facts['user_id']` variable to dynamically construct the path based on the current user.

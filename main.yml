@@ -73,6 +73,7 @@
       when: configure_dock
       tags: ['dock']
     - role: cleanmac
+      when: configure_cleanmac
       tags: ['cleanmac']
 
   tasks:
