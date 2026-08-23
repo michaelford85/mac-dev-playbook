@@ -261,6 +261,11 @@ homebrew_cask_apps:
 mas_installed_apps: []
 
 # This variable controls whether all Mac App Store apps should be upgraded.
+# Leave this false. `mas upgrade` runs under become: true in the geerlingguy.mac.mas
+# role, so it drives the App Store as root rather than in your signed-in user
+# session -- upgrades never show as in progress -- and community.general.mas has
+# no timeout handling at all, so a stalled upgrade hangs the play indefinitely.
+# Update App Store apps from the App Store app instead.
 mas_upgrade_all_apps: false
 
 # Variables: composer_packages / npm_packages / pip_packages / gem_packages
