@@ -238,12 +238,34 @@ the profile file:
 ansible-playbook drift.yml --limit personal_macs
 ```
 
-Reports land in `drift-reports/<host>.md` (gitignored). Three buckets per category:
-*declared but not installed*, *installed but not declared* (with a paste-ready YAML block),
-and *declared for removal but still present*.
+Reports land in `drift-reports/<host>.md` (gitignored). Three buckets per category
+(Homebrew formulae, casks, Mac App Store): *declared but not installed*, *installed but not
+declared* (with a paste-ready YAML block), and *declared for removal but still present*.
+
+It also lists **Mac App Store apps with updates available**, via `mas outdated`:
+
+```
+### Updates available — 3
+- `1569813296` — 1Password for Safari (8.12.2 -> 8.12.33)
+```
 
 Use it after any hand-installed app, and before a rebuild, to make sure the profile still
 describes the machine.
+
+### App Store updates are applied by hand
+
+`mas_upgrade_all_apps` is `false` in every profile, deliberately. The
+`geerlingguy.mac.mas` role runs `mas upgrade` under `become`, so it drives the App Store as
+**root** rather than in your signed-in session — upgrades never show as in progress — and
+`community.general.mas` has no timeout, so a stalled upgrade hangs the play with no output
+and no failure.
+
+So `drift.yml` reports the pending updates and you apply them from the App Store app. Check
+what is waiting without running the playbook at all:
+
+```bash
+mas outdated
+```
 
 ## Work Mac
 
@@ -253,7 +275,7 @@ The M4 is never reformatted; the goal there is drift detection, not enforcement.
 | Setting | Value | Why |
 | --- | --- | --- |
 | `homebrew_upgrade_all_packages` | `false` | No mass upgrades on a machine you only watch |
-| `mas_upgrade_all_apps` | `false` | Same |
+| `mas_upgrade_all_apps` | `false` | `mas upgrade` runs as root and can hang the play; see [App Store updates](#app-store-updates-are-applied-by-hand). False in *both* profiles |
 | `dock_dockitems_erase_all` | `false` | `dockutil --remove all` would wipe a Dock that IT and daily use also shape |
 | `configure_sudoers` | `false` | The rule is already macOS's default; passwordless sudo is **not** wanted here |
 | `configure_cleanmac` | `false` | Never run the destructive cleanup on this machine |
