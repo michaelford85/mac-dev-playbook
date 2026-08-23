@@ -144,6 +144,84 @@ ansible --version
 
 ---
 
+## Setting up a New Control Node
+
+Ansible runs from a Linux control node, not from the Macs. Almost nothing needs to be
+copied — most of it rebuilds from `requirements.yml` and a virtualenv. What actually has
+to be carried is short:
+
+| Must be carried | Source | Rebuilds on its own |
+| --- | --- | --- |
+| `config_personal.yml`, `config_work.yml` | Dropbox | `.venv/` |
+| `inventory` | Dropbox | `collections/`, `roles/` (except `roles/cleanmac`, which is tracked) |
+| `~/.ansible-vault-pass` | 1Password | `drift-reports/` (disposable) |
+| `~/.ssh/fordlab.pem` | 1Password | |
+
+All four carried items are gitignored on purpose, so cloning the repo gets you none of them.
+
+**1. Base tooling.** Follow [Prerequisites](#prerequisites) for pyenv and the virtualenv.
+Match the versions the other control node runs: Python **3.13.12**, ansible-core **2.21.3**.
+
+**2. A GitHub key for this machine.** Keys are per-machine — note the `_<host>` suffix:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/michaelford85_github_<host>.pem -C "michaelford85_github_<host>"
+```
+
+Add the `.pub` to GitHub, store the private key in the `homelab-private` 1Password vault, then
+clone. (The repo is public, so `https://` works for read-only.)
+
+```bash
+git clone git@github.com:michaelford85/mac-dev-playbook.git ~/git-workspace/mac-dev-playbook
+cd ~/git-workspace/mac-dev-playbook
+```
+
+**3. Restore the gitignored files** from Dropbox, and pick a profile:
+
+```bash
+cp /path/to/Dropbox/config_personal.yml /path/to/Dropbox/config_work.yml /path/to/Dropbox/inventory .
+cp config_personal.yml config.yml
+```
+
+**4. The two secrets, from 1Password** (requires the `op` CLI and `op account add`):
+
+```bash
+umask 077; op read "op://homelab-private/Default Ansible Vault password/password" > ~/.ansible-vault-pass
+op read "op://homelab/fordlab/private key" --out-file ~/.ssh/fordlab.pem && chmod 600 ~/.ssh/fordlab.pem
+```
+
+`fordlab` lives in the shared `homelab` vault; everything else is in `homelab-private`.
+
+**5. Make the vault password discoverable.** Without this, any run touching `config_work.yml`
+fails to decrypt. Do not put the path in `ansible.cfg` — a missing file there breaks *every*
+run, including ones with nothing encrypted:
+
+```bash
+echo 'export ANSIBLE_VAULT_PASSWORD_FILE="$HOME/.ansible-vault-pass"' >> ~/.bashrc && source ~/.bashrc
+```
+
+**6. Dependencies:**
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install --upgrade pip && pip install ansible-core==2.21.3 ansible-lint yamllint
+ansible-galaxy install -r requirements.yml
+```
+
+**7. Acceptance test.** `drift.yml` is read-only and exercises SSH, the inventory, the profile
+assert and vault decryption in one pass:
+
+```bash
+ansible-playbook drift.yml --limit personal_macs
+cp config_work.yml config.yml && ansible-playbook drift.yml --limit work_mac
+```
+
+Zero across every bucket on both means the control node is fully migrated. The work run is
+the one that proves the vault password works, since it is the only profile with an encrypted
+value.
+
+---
+
 ## Use with a Remote Mac
 
 You can use this playbook to manage other Macs—local or remote (e.g., MacStadium). Ensure SSH access is enabled on the target Mac:
