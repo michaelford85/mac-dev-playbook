@@ -254,6 +254,17 @@ mas_installed_apps: []
 # This variable controls whether all Mac App Store apps should be upgraded.
 mas_upgrade_all_apps: false
 
+# Variables: composer_packages / npm_packages / pip_packages / gem_packages
+# Description: Global packages installed by tasks/extra-packages.yml. That file
+#              is imported with a tag but no `when:` guard, so unlike the other
+#              task files its loops are ALWAYS evaluated -- leaving these
+#              undefined aborts the play with "'composer_packages' is undefined".
+#              Keep them defined even when empty.
+composer_packages: []
+npm_packages: []
+pip_packages: []
+gem_packages: []
+
 # The URL of the repository containing the dotfiles.
 dotfiles_repo: "https://github.com/michaelford85/dotfiles.git"
 dotfiles_repo_version: master

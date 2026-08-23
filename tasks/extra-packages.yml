@@ -5,7 +5,7 @@
     arguments: "{{ item.name | default(item) }} {{ item.version | default('@stable') }}"
     # Ansible 2.4 supports `global_command` making `working_dir` optional.
     working_dir: "{{ lookup('env', 'COMPOSER_HOME') | default('~/.composer', true) }}"
-  loop: "{{ composer_packages }}"
+  loop: "{{ composer_packages | default([]) }}"
 
 - name: Install global NPM packages.
   community.general.npm:
@@ -14,7 +14,7 @@
     version: "{{ item.version | default(omit) }}"
     global: true
     executable: "{{ item.executable | default(omit) }}"
-  loop: "{{ npm_packages }}"
+  loop: "{{ npm_packages | default([]) }}"
 
 - name: Install global Pip packages.
   ansible.builtin.pip:
@@ -22,7 +22,7 @@
     state: "{{ item.state | default('present') }}"
     version: "{{ item.version | default(omit) }}"
     executable: "{{ item.executable | default('pip3') }}"
-  loop: "{{ pip_packages }}"
+  loop: "{{ pip_packages | default([]) }}"
 
 - name: Install global Ruby gems.
   community.general.gem:
@@ -31,4 +31,4 @@
     version: "{{ item.version | default(omit) }}"
     user_install: false
     executable: "{{ item.executable | default(omit) }}"
-  loop: "{{ gem_packages }}"
+  loop: "{{ gem_packages | default([]) }}"
