@@ -28,11 +28,19 @@
         state: present
       loop: "{{ homebrew_taps | default([]) }}"
 
+    # `brew trust --json v1` prints the current trust list, so we can skip
+    # anything already trusted instead of re-running blind. Matching on the
+    # raw stdout keeps this independent of the JSON schema.
+    - name: Read the current Homebrew trust list.
+      ansible.builtin.command: brew trust --json v1
+      register: brew_trusted
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
     # Homebrew recommends trusting specific formulae over whole taps, since
     # whole-tap trust also covers everything the tap adds in future.
     - name: Trust specific formulae from third-party taps.
       ansible.builtin.command: "brew trust --formula {{ item }}"
       loop: "{{ homebrew_trusted_formulae | default([]) }}"
-      register: brew_trust
-      changed_when: false
-      failed_when: brew_trust.rc != 0
+      when: item not in (brew_trusted.stdout | default(''))

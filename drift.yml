@@ -94,6 +94,13 @@
       ansible.builtin.set_fact:
         have_formulae: "{{ brew_formulae.stdout_lines | map('trim') | select | list }}"
         have_leaves: "{{ brew_leaves.stdout_lines | map('trim') | select | list }}"
+        # `brew leaves` reports third-party formulae fully qualified
+        # (hashicorp/tap/packer) while the config declares them bare (packer).
+        # Keep both: compare on the bare name, report the qualified one.
+        leaves_by_shortname: >-
+          {{ dict((brew_leaves.stdout_lines | map('trim') | select | list)
+                  | zip((brew_leaves.stdout_lines | map('trim') | select
+                         | map('regex_replace', '^.*/', '') | list))) }}
         have_casks: "{{ brew_casks.stdout_lines | map('trim') | select | list }}"
         have_mas: >-
           {{ mas_raw.stdout_lines | select('match', '\s*\d+\s')
@@ -105,7 +112,11 @@
     - name: Compute drift.
       ansible.builtin.set_fact:
         formulae_missing: "{{ want_formulae | difference(have_formulae) | sort }}"
-        formulae_unmanaged: "{{ have_leaves | difference(want_formulae) | difference(unwant_formulae) | sort }}"
+        formulae_unmanaged: >-
+          {{ leaves_by_shortname | dict2items
+             | rejectattr('value', 'in', want_formulae)
+             | rejectattr('value', 'in', unwant_formulae)
+             | map(attribute='key') | sort }}
         formulae_lingering: "{{ unwant_formulae | intersect(have_formulae) | sort }}"
         casks_missing: "{{ want_casks | difference(have_casks) | sort }}"
         casks_unmanaged: "{{ have_casks | difference(want_casks) | difference(unwant_casks) | sort }}"
