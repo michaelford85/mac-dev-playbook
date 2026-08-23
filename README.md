@@ -122,16 +122,19 @@ ansible --version
 5. Run the playbook against a specific host or group:
 
    ```bash
-   ansible-playbook main.yml --limit macbook --skip-tags "extra-packages,cleanmac" --ask-become-pass
+   ansible-playbook main.yml --limit macbook --ask-become-pass
    ```
 
    Enter your macOS account password when prompted for the **BECOME** password.
 
-> **Why the `--skip-tags`:** `tasks/extra-packages.yml` loops over `composer_packages`,
-> `npm_packages`, `pip_packages`, and `gem_packages`, none of which are defined outside
-> `tests/config.yml`, so it aborts the run. The `cleanmac` role is unguarded and deletes
-> `~/Library/Caches`, `~/.Trash`, and every `.dmg` in `~/Downloads`. Selecting tags with
-> `--tags` is safer still — see [Running a Specific Set of Tagged Tasks](#running-a-specific-set-of-tagged-tasks).
+> **On destructive tasks:** the `cleanmac` role empties `~/.Trash`, deletes
+> `~/Library/Caches`, and removes every `.dmg` from `~/Downloads`. It is gated behind
+> `configure_cleanmac`, which defaults to `false`, so a normal run never touches it.
+> Opt in deliberately:
+>
+> ```bash
+> ansible-playbook main.yml --limit macbook --tags cleanmac -e configure_cleanmac=true
+> ```
 
 > **Note**: If Homebrew-related tasks fail, you may need to accept Xcode’s license or resolve a Brew issue. Run:
 >
@@ -204,6 +207,13 @@ Use it on any machine whose existing Dock you want to keep.
 
 ```bash
 cp config_personal.yml config.yml
+```
+
+A symlink works too, and is worth preferring: edits to the profile file take effect
+immediately, so there is no stale copy to forget about.
+
+```bash
+ln -sf config_personal.yml config.yml   # switch with a single command
 ```
 
 Each declares `config_profile:` (`personal` or `work`). `main.yml` asserts that it matches

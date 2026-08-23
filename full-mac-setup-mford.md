@@ -28,6 +28,13 @@ cp config_personal.yml config.yml   # M1 MacBook Pro, Mac mini
 cp config_work.yml     config.yml   # M4 work MacBook Pro
 ```
 
+Symlinking is better than copying — a copy goes stale the moment you edit the profile,
+and the play will happily run against the old snapshot:
+
+```bash
+ln -sf config_personal.yml config.yml
+```
+
 Each profile declares `config_profile:` (`personal` or `work`). `main.yml` asserts that this
 matches the target's inventory group and aborts on the first task if it doesn't, so a
 mis-copied config can no longer silently provision the wrong machine. A **missing**
@@ -239,13 +246,22 @@ describes the machine.
 
 ## Work Mac
 
-The M4 is never reformatted; the goal there is drift detection, not enforcement. Use
-`config_work.yml` and `drift.yml`, and be deliberate about `main.yml` — `cleanmac`,
-`dock` (which erases the Dock), and `sudoers` all make changes you probably do not want on a
-corporate machine.
+The M4 is never reformatted; the goal there is drift detection, not enforcement.
+`config_work.yml` is set up accordingly:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `homebrew_upgrade_all_packages` | `false` | No mass upgrades on a machine you only watch |
+| `mas_upgrade_all_apps` | `false` | Same |
+| `dock_dockitems_erase_all` | `false` | `dockutil --remove all` would wipe a Dock that IT and daily use also shape |
+| `configure_sudoers` | `false` | The rule is already macOS's default; passwordless sudo is **not** wanted here |
+| `configure_cleanmac` | `false` | Never run the destructive cleanup on this machine |
+
+Its package lists were baselined from `drift.yml` on 2026-08-23, so the profile is a record
+of what is on the machine rather than a rebuild recipe. Start with the read-only report:
 
 ```bash
-cp config_work.yml config.yml
+ln -sf config_work.yml config.yml
 ansible-playbook drift.yml --limit work_mac
 ```
 
