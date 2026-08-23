@@ -62,7 +62,7 @@
     - role: geerlingguy.mac.homebrew
       tags: ['homebrew']
     - role: geerlingguy.dotfiles
-      when: configure_dotfiles
+      when: configure_dotfiles | bool
       tags: ['dotfiles']
     - role: geerlingguy.mac.mas
       when: >
@@ -70,10 +70,10 @@
         (mas_installed_app_ids | default([]) | length > 0)
       tags: ['mas']
     - role: ansible-role-dock
-      when: configure_dock
+      when: configure_dock | bool
       tags: ['dock']
     - role: cleanmac
-      when: configure_cleanmac
+      when: configure_cleanmac | bool
       tags: ['cleanmac']
 
   tasks:
@@ -142,22 +142,22 @@
     - ansible.builtin.debug:
         msg: "This playbook is running properly."
     - ansible.builtin.import_tasks: tasks/sudoers.yml
-      when: configure_sudoers
+      when: configure_sudoers | bool
       tags: ['sudoers']
 
     - ansible.builtin.import_tasks: tasks/terminal.yml
-      when: configure_terminal
+      when: configure_terminal | bool
       tags: ['terminal']
 
     - ansible.builtin.import_tasks: tasks/osx.yml
-      when: configure_osx
+      when: configure_osx | bool
       tags: ['osx']
 
     - ansible.builtin.import_tasks: tasks/extra-packages.yml
       tags: ['extra-packages']
 
     - ansible.builtin.import_tasks: tasks/sublime-text.yml
-      when: configure_sublime
+      when: configure_sublime | bool
       tags: ['sublime-text']
 
     - name: Run post-provision task files in a block.
