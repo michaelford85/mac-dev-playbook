@@ -74,9 +74,14 @@ _None._
 
 ### Declared for removal but still present — {{ casks_lingering | length }}
 {% if casks_lingering %}
-These are in `homebrew_cask_uninstalled_apps` and still on the machine. If you
-installed them manually rather than via brew, the uninstall is a no-op and the
-config entry is misleading — drop it.
+These are in `homebrew_cask_uninstalled_apps` and still on the machine. Two
+common causes: you installed the app manually rather than via brew, so the
+uninstall is a no-op; or the token was **renamed upstream** and what remains is
+an empty Caskroom stub left behind when the real cask was removed. Check with
+`ls -la /opt/homebrew/Caskroom/<token>` — a symlink, or a directory holding only
+`.metadata`, is a leftover. Delete the directory rather than running
+`brew uninstall --cask`, which would run the *old* cask's uninstall stanza
+against artifacts the renamed cask now owns.
 {% for c in casks_lingering %}
 - `{{ c }}`
 {% endfor %}
