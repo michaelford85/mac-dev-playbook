@@ -183,7 +183,30 @@ cp /path/to/Dropbox/config_personal.yml /path/to/Dropbox/config_work.yml /path/t
 cp config_personal.yml config.yml
 ```
 
-**4. The two secrets, from 1Password** (requires the `op` CLI and `op account add`):
+**4. Install the 1Password CLI.** The two secrets below come from 1Password, so `op` has to
+exist first. The architecture appears twice in the repo definition, so derive it rather than
+hardcoding `amd64`:
+
+```bash
+ARCH=$(dpkg --print-architecture)
+curl -sS https://downloads.1password.com/linux/keys/1password.asc | sudo gpg --dearmor --output /usr/share/keyrings/1password-archive-keyring.gpg
+echo "deb [arch=$ARCH signed-by=/usr/share/keyrings/1password-archive-keyring.gpg] https://downloads.1password.com/linux/debian/$ARCH stable main" | sudo tee /etc/apt/sources.list.d/1password.list
+sudo apt update && sudo apt install -y 1password-cli
+```
+
+Then add the account and start a session. `op account add` asks for your sign-in address,
+email, and **Secret Key** — that last one is on your 1Password Emergency Kit, not in the app.
+Note the `eval`: `op signin` prints shell commands rather than running them.
+
+```bash
+op account add
+eval "$(op signin)"
+```
+
+Sessions expire after about 30 minutes idle, so re-run `eval "$(op signin)"` if a later `op`
+call complains about authentication.
+
+**5. The two secrets, from 1Password:**
 
 ```bash
 umask 077; op read "op://homelab-private/Default Ansible Vault password/password" > ~/.ansible-vault-pass
@@ -192,7 +215,7 @@ op read "op://homelab/fordlab/private key" --out-file ~/.ssh/fordlab.pem && chmo
 
 `fordlab` lives in the shared `homelab` vault; everything else is in `homelab-private`.
 
-**5. Make the vault password discoverable.** Without this, any run touching `config_work.yml`
+**6. Make the vault password discoverable.** Without this, any run touching `config_work.yml`
 fails to decrypt. Do not put the path in `ansible.cfg` — a missing file there breaks *every*
 run, including ones with nothing encrypted:
 
@@ -200,7 +223,7 @@ run, including ones with nothing encrypted:
 echo 'export ANSIBLE_VAULT_PASSWORD_FILE="$HOME/.ansible-vault-pass"' >> ~/.bashrc && source ~/.bashrc
 ```
 
-**6. Dependencies:**
+**7. Dependencies:**
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -208,7 +231,7 @@ pip install --upgrade pip && pip install ansible-core==2.21.3 ansible-lint yamll
 ansible-galaxy install -r requirements.yml
 ```
 
-**7. Acceptance test.** `drift.yml` is read-only and exercises SSH, the inventory, the profile
+**8. Acceptance test.** `drift.yml` is read-only and exercises SSH, the inventory, the profile
 assert and vault decryption in one pass:
 
 ```bash
