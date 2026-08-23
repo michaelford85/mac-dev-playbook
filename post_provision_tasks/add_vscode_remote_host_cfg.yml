@@ -1,7 +1,7 @@
 # Task: Copy VSCode remote-hosts SSH config if not already present
 # This task checks if the ~/.ssh/remote-hosts/config file exists.
 # If it does not exist, it copies the config file from the Dropbox directory
-# {{ dropbox_local_path }}/My Documents/Mac Ansible Restore/apps/vscode/remote-apps/config
+# {{ dropbox_local_path }}/My Documents/Macbook Ansible Restore/apps/vscode/remote-hosts/config
 # and sets appropriate ownership and permissions.
 ---
 - name: Check if remote-hosts SSH config exists
