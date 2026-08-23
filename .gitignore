@@ -12,3 +12,4 @@ inventory
 .ansible/
 drift-reports/
 .venv/
+.python-version

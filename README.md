@@ -10,6 +10,10 @@ This playbook installs and configures most of the software I use on my Mac for w
 
 ## Prerequisites
 
+> **These are the macOS steps**, for running the playbook against the Mac you are sitting at.
+> If Ansible runs from a Linux control node — which is the setup this fork actually uses —
+> see [Setting up a New Control Node](#setting-up-a-new-control-node) instead.
+
 Before installing Ansible or running this playbook, make sure the following tools are installed and configured **in this order**.
 
 ### 1. Install Apple Command Line Tools
@@ -159,8 +163,34 @@ to be carried is short:
 
 All four carried items are gitignored on purpose, so cloning the repo gets you none of them.
 
-**1. Base tooling.** Follow [Prerequisites](#prerequisites) for pyenv and the virtualenv.
-Match the versions the other control node runs: Python **3.13.12**, ansible-core **2.21.3**.
+**1. Base tooling.** Ubuntu 22.04 ships Python 3.10, but this repo runs on **3.13.12**, so
+install it with pyenv. Build dependencies first — without them pyenv compiles a Python
+missing `ssl`, `sqlite3` or `lzma`, and the failure surfaces much later as an obscure import
+error:
+
+```bash
+sudo apt update && sudo apt install -y build-essential curl git libssl-dev zlib1g-dev \
+  libbz2-dev libreadline-dev libsqlite3-dev libncursesw5-dev xz-utils tk-dev \
+  libxml2-dev libxmlsec1-dev libffi-dev liblzma-dev
+curl -fsSL https://pyenv.run | bash
+```
+
+Add pyenv to the shell (bash on Ubuntu, not zsh):
+
+```bash
+echo 'export PYENV_ROOT="$HOME/.pyenv"' >> ~/.bashrc
+echo '[[ -d $PYENV_ROOT/bin ]] && export PATH="$PYENV_ROOT/bin:$PATH"' >> ~/.bashrc
+echo 'eval "$(pyenv init - bash)"' >> ~/.bashrc
+exec "$SHELL"
+```
+
+Then install the version and pin it. Run `pyenv local` inside the cloned repo (step 3), since
+it writes a `.python-version` file there:
+
+```bash
+pyenv install 3.13.12
+pyenv --version && python --version   # expect pyenv 2.6.x and Python 3.13.12
+```
 
 **2. A GitHub key for this machine.** Keys are per-machine — note the `_<host>` suffix:
 
@@ -181,6 +211,12 @@ cd ~/git-workspace/mac-dev-playbook
 ```bash
 cp /path/to/Dropbox/config_personal.yml /path/to/Dropbox/config_work.yml /path/to/Dropbox/inventory .
 cp config_personal.yml config.yml
+```
+
+Pin the Python version for this directory now that the repo exists:
+
+```bash
+pyenv local 3.13.12 && python --version
 ```
 
 **4. Install the 1Password CLI.** The two secrets below come from 1Password, so `op` has to
