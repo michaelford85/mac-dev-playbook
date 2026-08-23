@@ -70,6 +70,16 @@
       check_mode: false
       failed_when: false
 
+    # `mas outdated` only reports; it never installs, needs no become, and cannot
+    # stall the way `mas upgrade` does -- which is why upgrades are left to the
+    # App Store app and merely surfaced here.
+    - name: Collect Mac App Store apps with updates available.
+      ansible.builtin.command: mas outdated
+      register: mas_outdated_raw
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
     # ------------------------------------------- what the config asks for here
     - name: Build the declared package sets for this host.
       ansible.builtin.set_fact:
@@ -124,6 +134,8 @@
         mas_missing: "{{ want_mas | difference(have_mas) | sort }}"
         mas_unmanaged: "{{ have_mas | difference(want_mas) | difference(unwant_mas) | sort }}"
         mas_lingering: "{{ unwant_mas | intersect(have_mas) | sort }}"
+        mas_outdated: >-
+          {{ mas_outdated_raw.stdout_lines | default([]) | select('match', '\s*\d+\s') | list }}
 
     # ---------------------------------------------------------------- report
     - name: Ensure the report directory exists.
@@ -152,5 +164,6 @@
           casks {{ casks_missing | length }} / {{ casks_unmanaged | length }} /
           {{ casks_lingering | length }} |
           mas {{ mas_missing | length }} / {{ mas_unmanaged | length }} /
-          {{ mas_lingering | length }}
+          {{ mas_lingering | length }} |
+          {{ mas_outdated | length }} update(s) available
           -- full report at {{ drift_report_dir }}/{{ inventory_hostname }}.md

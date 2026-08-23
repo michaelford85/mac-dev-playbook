@@ -261,7 +261,16 @@ ansible-playbook drift.yml --limit personal_macs
 It reports what `config.yml` declares against what is actually installed, in three buckets
 per category (Homebrew formulae, casks, Mac App Store): *declared but not installed*,
 *installed but not declared* — with a paste-ready YAML block — and *declared for removal but
-still present*. Reports are written to `drift-reports/<host>.md`, which is gitignored.
+still present*. It also lists Mac App Store apps with updates available, via
+`mas outdated`.
+
+Reports are written to `drift-reports/<host>.md`, which is gitignored.
+
+Note that `mas_upgrade_all_apps` is `false` in every profile on purpose: the
+`geerlingguy.mac.mas` role runs `mas upgrade` under `become`, so it drives the App
+Store as root rather than in your signed-in session, and `community.general.mas` has
+no timeout — a stalled upgrade hangs the play with no output. `drift.yml` surfaces
+the pending updates instead; apply them from the App Store app.
 
 ---
 

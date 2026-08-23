@@ -125,6 +125,19 @@ _None._
 _None._
 {% endif %}
 
+### Updates available — {{ mas_outdated | length }}
+{% if mas_outdated %}
+Reported by `mas outdated`. Nothing here is installed by the playbook --
+`mas_upgrade_all_apps` is deliberately `false`, because `mas upgrade` runs as root
+under `become` and has no timeout, so it hangs rather than upgrading. Apply these
+from the App Store app.
+{% for line in mas_outdated %}
+- `{{ line | regex_replace('^\\s*(\\d+)\\s.*$', '\\1') }}` — {{ line | regex_replace('^\\s*\\d+\\s+(.*?)\\s+\\(.*\\)\\s*$', '\\1') }} ({{ line | regex_replace('^.*\\((.*)\\)\\s*$', '\\1') }})
+{% endfor %}
+{% else %}
+_None._
+{% endif %}
+
 ---
 
 ## Caveats
