@@ -209,12 +209,12 @@ Use it on any machine whose existing Dock you want to keep.
 cp config_personal.yml config.yml
 ```
 
-A symlink works too, and is worth preferring: edits to the profile file take effect
-immediately, so there is no stale copy to forget about.
-
-```bash
-ln -sf config_personal.yml config.yml   # switch with a single command
-```
+> **Re-copy after every edit.** `config.yml` is a snapshot, not a live view. If you change
+> a profile file and forget to copy it again, the play runs against the old contents with no
+> warning — the `config_profile` assert catches the *wrong* profile, not a *stale* one.
+>
+> Do not make `config.yml` a symlink to work around this: `cp` follows symlinks, so
+> `cp config_work.yml config.yml` would then overwrite `config_personal.yml` in place.
 
 Each declares `config_profile:` (`personal` or `work`). `main.yml` asserts that it matches
 the target's inventory group and aborts on the first task if it doesn't, so a mis-copied

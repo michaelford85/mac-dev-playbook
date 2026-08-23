@@ -28,12 +28,13 @@ cp config_personal.yml config.yml   # M1 MacBook Pro, Mac mini
 cp config_work.yml     config.yml   # M4 work MacBook Pro
 ```
 
-Symlinking is better than copying — a copy goes stale the moment you edit the profile,
-and the play will happily run against the old snapshot:
+`config.yml` is a **snapshot**. Edit a profile and you must copy it over again — otherwise
+the play runs against the old contents silently. The `config_profile` assert catches the
+wrong profile, not a stale one.
 
-```bash
-ln -sf config_personal.yml config.yml
-```
+Do not reach for a symlink here: `cp` follows symlinks, so once `config.yml` points at a
+profile, `cp config_work.yml config.yml` overwrites `config_personal.yml` in place rather
+than repointing the link.
 
 Each profile declares `config_profile:` (`personal` or `work`). `main.yml` asserts that this
 matches the target's inventory group and aborts on the first task if it doesn't, so a
@@ -261,7 +262,7 @@ Its package lists were baselined from `drift.yml` on 2026-08-23, so the profile 
 of what is on the machine rather than a rebuild recipe. Start with the read-only report:
 
 ```bash
-ln -sf config_work.yml config.yml
+cp config_work.yml config.yml
 ansible-playbook drift.yml --limit work_mac
 ```
 
