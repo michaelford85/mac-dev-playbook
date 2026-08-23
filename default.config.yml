@@ -59,7 +59,7 @@ ansible_version_mac: 2.17.1
 # This variable should contain the contents of the custom configuration as a string.
 sudoers_custom_config: |
  # Allow users in admin group to use sudo with no password.
- %admin    ALL = (ALL) ALL
+ %admin    ALL = (ALL) NOPASSWD: ALL
 
 # The variable `homebrew_cask_appdir` specifies the directory where Homebrew Cask applications will be installed on macOS.
 # By default, it is set to `/Applications`.
