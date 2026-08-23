@@ -293,8 +293,9 @@ dock_dockutil_install: false
 
 # The `dock_dockitems` variable represents the list of items to be displayed in the Dock.
 dock_dockitems:
+  # Launchpad was removed in macOS 26; kept for older targets only.
   - label: "Launchpad"
-    path: "/Applications/Launchpad.app/"
+    path: "/System/Applications/Launchpad.app/"
     action: add
     position: 1
   - label: "Spotify"
@@ -326,11 +327,11 @@ dock_dockitems:
     action: add
     position: 8
   - label: "FaceTime"
-    path: "/Applications/FaceTime.app/"
+    path: "/System/Applications/FaceTime.app/"
     action: add
     position: 9
   - label: "Messages"
-    path: "/Applications/Messages.app/"
+    path: "/System/Applications/Messages.app/"
     action: add
     position: 10
   - label: "Slack"
@@ -350,7 +351,7 @@ dock_dockitems:
     action: add
     position: 14
   - label: "Terminal"
-    path: "/Applications/Utilities/Terminal.app/"
+    path: "/System/Applications/Utilities/Terminal.app/"
     action: add
     position: 15
   - label: "Visual Studio Code"
@@ -370,11 +371,11 @@ dock_dockitems:
     action: add
     position: 19
   - label: "System Settings"
-    path: "/Applications/System Settings.app/"
+    path: "/System/Applications/System Settings.app/"
     action: add
     position: 20
   - label: "Home"
-    path: "/Applications/Home.app/"
+    path: "/System/Applications/Home.app/"
     action: add
     position: 21
   - label: "VMWare Fusion"
@@ -386,7 +387,7 @@ dock_dockitems:
     action: add
     position: 23
   - label: "Calculator"
-    path: "/Applications/Calculator.app/"
+    path: "/System/Applications/Calculator.app/"
     action: add
     position: 24
 

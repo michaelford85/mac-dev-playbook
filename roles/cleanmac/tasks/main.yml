@@ -1,84 +1,140 @@
 # SPDX-License-Identifier: MIT-0
 
 # tasks file for cleanmac
+#
+# Every destructive task counts what it is about to remove and reports `changed`
+# only when that count is non-zero. Previously all of them carried
+# `changed_when: false`, so the role emptied the Trash and deleted every .dmg in
+# Downloads while reporting changed=0 -- the deletions were invisible in the
+# output and in any idempotence check.
 ---
 
-- name: Find all items in ~/Library/Caches (remote)
-  command: "find {{ ansible_facts['user_dir'] }}/Library/Caches -mindepth 1"
-  register: user_cache_items
-  ignore_errors: true
-  changed_when: false
-
-- name: Delete contents of ~/Library/Caches
-  ansible.builtin.shell: "shopt -s dotglob && rm -rf {{ ansible_facts['user_dir'] }}/Library/Caches/*"
-  when: user_cache_items.stdout_lines is defined
+- name: Empty the user Library caches
+  ansible.builtin.shell: |
+    set -o pipefail
+    d="{{ ansible_facts['user_dir'] }}/Library/Caches"
+    n=$(find "$d" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$n" -gt 0 ]; then rm -rf -- "$d"/* "$d"/.[!.]* 2>/dev/null || true; fi
+    echo "$n"
+  args:
+    executable: /bin/bash
+  register: cleanmac_user_caches
+  changed_when: cleanmac_user_caches.stdout | trim | int > 0
   become: true
-  changed_when: false
 
-- name: Empty user Trash (requires sudo)
-  shell: "rm -rf {{ ansible_facts['user_dir'] }}/.Trash/*"
+- name: Empty the user Trash
+  ansible.builtin.shell: |
+    set -o pipefail
+    d="{{ ansible_facts['user_dir'] }}/.Trash"
+    n=$(find "$d" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$n" -gt 0 ]; then rm -rf -- "$d"/* "$d"/.[!.]* 2>/dev/null || true; fi
+    echo "$n"
+  args:
+    executable: /bin/bash
+  register: cleanmac_trash
+  changed_when: cleanmac_trash.stdout | trim | int > 0
   become: true
-  changed_when: false
 
 - name: Remove .dmg files from Downloads
-  shell: "find {{ ansible_facts['user_dir'] }}/Downloads -type f -name '*.dmg' -delete"
-  when: clean_dmg_files
-  changed_when: false
+  ansible.builtin.shell: |
+    set -o pipefail
+    find "{{ ansible_facts['user_dir'] }}/Downloads" -type f -name '*.dmg' \
+      -print -delete 2>/dev/null | wc -l | tr -d ' '
+  args:
+    executable: /bin/bash
+  register: cleanmac_dmgs
+  changed_when: cleanmac_dmgs.stdout | trim | int > 0
+  when: clean_dmg_files | bool
 
-- name: Delete system caches (requires sudo)
+- name: Empty the system Library caches
+  ansible.builtin.shell: |
+    set -o pipefail
+    n=$(find /Library/Caches -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$n" -gt 0 ]; then rm -rf -- /Library/Caches/* 2>/dev/null || true; fi
+    echo "$n"
+  args:
+    executable: /bin/bash
+  register: cleanmac_system_caches
+  changed_when: cleanmac_system_caches.stdout | trim | int > 0
   become: true
-  shell: rm -rf /Library/Caches/*
-  ignore_errors: true
-  changed_when: false
 
 - name: Delete user logs
-  shell: rm -rf {{ ansible_facts['user_dir'] }}/Library/Logs/*
-  ignore_errors: true
-  changed_when: false
+  ansible.builtin.shell: |
+    set -o pipefail
+    d="{{ ansible_facts['user_dir'] }}/Library/Logs"
+    n=$(find "$d" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$n" -gt 0 ]; then rm -rf -- "$d"/* 2>/dev/null || true; fi
+    echo "$n"
+  args:
+    executable: /bin/bash
+  register: cleanmac_user_logs
+  changed_when: cleanmac_user_logs.stdout | trim | int > 0
 
-- name: Flush DNS cache
+# Was a single `command:` with `&&`, which passed "&&" and everything after it
+# as literal arguments to dscacheutil, so mDNSResponder was never signalled.
+- name: Flush the DNS cache
+  ansible.builtin.command: dscacheutil -flushcache
+  changed_when: true
   become: true
-  command: dscacheutil -flushcache && killall -HUP mDNSResponder
-  changed_when: false
 
-- name: Clear QuickLook cache
-  command: qlmanage -r cache
-  ignore_errors: true
-  when: clear_qlcache_files
-
-- name: Delete system logs older than X days
+- name: Restart mDNSResponder
+  ansible.builtin.command: killall -HUP mDNSResponder
+  changed_when: true
+  failed_when: false
   become: true
-  find:
+
+- name: Clear the QuickLook cache
+  ansible.builtin.command: qlmanage -r cache
+  changed_when: true
+  failed_when: false
+  when: clear_qlcache_files | bool
+
+- name: Find system logs older than the retention period
+  become: true
+  ansible.builtin.find:
     paths:
       - /Library/Logs
       - /private/var/log
     age: "{{ log_retention_days }}d"
     recurse: true
   register: old_logs
+  when: clean_old_system_logs | bool
 
 - name: Remove old system logs
   become: true
-  file:
+  ansible.builtin.file:
     path: "{{ item.path }}"
     state: absent
-  loop: "{{ old_logs.files }}"
-  when: clean_old_system_logs
-  changed_when: false
+  loop: "{{ old_logs.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: clean_old_system_logs | bool
 
 - name: Run brew cleanup for formulae
-  command: "brew cleanup --prune={{ homebrew_old_version_retention_days }} formula"
-  changed_when: false
+  ansible.builtin.command: "brew cleanup --prune={{ homebrew_old_version_retention_days }} formula"
+  register: cleanmac_brew_formula
+  changed_when: "'Removing' in cleanmac_brew_formula.stdout"
 
 - name: Run brew cleanup for casks
-  command: "brew cleanup --prune={{ homebrew_old_version_retention_days }} cask"
-  changed_when: false
+  ansible.builtin.command: "brew cleanup --prune={{ homebrew_old_version_retention_days }} cask"
+  register: cleanmac_brew_cask
+  changed_when: "'Removing' in cleanmac_brew_cask.stdout"
 
-- name: Force remove Homebrew cache (even latest)
-  shell: rm -rf "$(brew --cache)"
-  when: force_clean_homebrew_cache
-  changed_when: false
+- name: Force remove the Homebrew cache
+  ansible.builtin.shell: |
+    set -o pipefail
+    d="$(brew --cache)"
+    n=$(find "$d" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$n" -gt 0 ]; then rm -rf -- "$d" 2>/dev/null || true; fi
+    echo "$n"
+  args:
+    executable: /bin/bash
+  register: cleanmac_brew_cache
+  changed_when: cleanmac_brew_cache.stdout | trim | int > 0
+  when: force_clean_homebrew_cache | bool
 
-- name: Reindex Spotlight search on main volume
+- name: Reindex Spotlight on the main volume
   become: true
-  command: mdutil -E /
-  when: reindex_spotlight
+  ansible.builtin.command: mdutil -E /
+  changed_when: true
+  when: reindex_spotlight | bool
