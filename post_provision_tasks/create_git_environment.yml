@@ -2,23 +2,23 @@
 ---
 - name: Check if git-workspace directory exists
   ansible.builtin.stat:
-    path: ~/git-workspace
+    path: "{{ home_path }}/git-workspace"
   register: git_workspace_dir_stat
 
 - name: Ensure git-workspace directory exists
   ansible.builtin.file:
-    path: ~/git-workspace
+    path: "{{ home_path }}/git-workspace"
     state: directory
   when: not git_workspace_dir_stat.stat.exists
 
 - name: Check if mac-dev-playbook repository exists
   ansible.builtin.stat:
-    path: ~/git-workspace/mac-dev-playbook
+    path: "{{ home_path }}/git-workspace/mac-dev-playbook"
   register: repo_exists
 
 - name: Clone mac-dev-playbook repository
   ansible.builtin.git:
     repo: 'https://github.com/michaelford85/mac-dev-playbook.git'
     version: master
-    dest: ~/git-workspace/mac-dev-playbook
+    dest: "{{ home_path }}/git-workspace/mac-dev-playbook"
   when: not repo_exists.stat.exists

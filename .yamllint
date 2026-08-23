@@ -6,12 +6,20 @@ rules:
     max: 180
     level: warning
 
+# The config profiles use `- { id: 1, name: "X" }` flow mappings throughout and
+# inline `#comment` markers; relax those two rules rather than excluding the
+# files, which are the ones most likely to drift.
+  braces:
+    max-spaces-inside: 1
+  comments:
+    require-starting-space: false
+  comments-indentation: disable
+
 ignore: |
+  .venv/
+  .ansible/
   .github/workflows/stale.yml
   .github/workflows/ci.yml
-  config.yml
-  config_work.yml
-  config_personal.yml
   collections/
   roles/ansible-role-dock/
   roles/geerlingguy.dotfiles/

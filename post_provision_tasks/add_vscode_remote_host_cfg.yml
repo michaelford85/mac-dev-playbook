@@ -4,6 +4,12 @@
 # {{ dropbox_local_path }}/My Documents/Macbook Ansible Restore/apps/vscode/remote-hosts/config
 # and sets appropriate ownership and permissions.
 ---
+- name: Ensure the ~/.ssh/remote-hosts directory exists
+  ansible.builtin.file:
+    path: "{{ home_path }}/.ssh/remote-hosts"
+    state: directory
+    mode: '0700'
+
 - name: Check if remote-hosts SSH config exists
   ansible.builtin.stat:
     path: "{{ home_path }}/.ssh/remote-hosts/config"
@@ -14,7 +20,7 @@
     src: "{{ dropbox_local_path }}/My Documents/Macbook Ansible Restore/apps/vscode/remote-hosts/config"
     remote_src: true
     dest: "{{ home_path }}/.ssh/remote-hosts/config"
-    owner: "{{ ansible_user }}"
+    owner: "{{ ansible_facts['user_id'] }}"
     group: staff
     mode: '0600'
   when: not remote_hosts_config_stat.stat.exists

@@ -11,3 +11,4 @@ config_*
 inventory
 .ansible/
 drift-reports/
+.venv/

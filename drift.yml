@@ -132,7 +132,6 @@
         state: directory
         mode: '0755'
       delegate_to: localhost
-      run_once: true
       changed_when: false
 
     - name: Write the drift report.
