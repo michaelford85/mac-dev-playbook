@@ -1,4 +1,4 @@
-# Package drift — {{ inventory_hostname }}
+# Drift — {{ inventory_hostname }}
 
 - **Profile:** `{{ config_profile }}` (config.yml)
 - **Groups:** {{ group_names | join(', ') }}
@@ -140,6 +140,125 @@ _None._
 
 ---
 
+## Dotfiles
+
+Source: `{{ dotfiles_repo }}` @ `{{ dotfiles_repo_version }}`, cloned to
+`{{ dotfiles_repo_local_destination }}`. Managed files: {% for f in dotfiles_files | default([]) %}`{{ f }}`{% if not loop.last %}, {% endif %}{% endfor %}.
+
+{% if not configure_dotfiles | bool %}
+`configure_dotfiles` is **false** for this profile, so the playbook does not manage
+dotfiles here. Everything below is reported for information only.
+
+{% endif %}
+{% if not dotfiles_applied %}
+### Never applied
+
+No clone at `{{ dotfiles_repo_local_destination }}`, so the `dotfiles` tag has never
+run on this host. Apply with:
+
+```
+ansible-playbook main.yml --limit {{ inventory_hostname }} --tags dotfiles
+```
+
+Note that the role **deletes** an existing `~/.zshrc` that is not already a symlink,
+without backing it up. Copy anything you want to keep aside first — the comparison
+below shows exactly what would be lost.
+{% else %}
+### Link state — {{ (dotfiles_absent + dotfiles_unlinked + dotfiles_mislinked) | length }} issue(s)
+{% if dotfiles_absent %}
+Missing from `{{ dotfiles_home }}` entirely — the link was deleted:
+{% for f in dotfiles_absent %}
+- `{{ f }}`
+{% endfor %}
+{% endif %}
+{% if dotfiles_unlinked %}
+Present as a **real file** rather than a symlink. Someone replaced the link, so edits
+here are invisible to the dotfiles repo and the next `--tags dotfiles` run will delete
+the file to restore the link. Save a copy before re-running:
+{% for f in dotfiles_unlinked %}
+- `{{ f }}`
+{% endfor %}
+{% endif %}
+{% if dotfiles_mislinked %}
+Symlinked somewhere outside `{{ dotfiles_repo_local_destination }}`:
+{% for f in dotfiles_mislinked %}
+- `{{ f }}`
+{% endfor %}
+{% endif %}
+{% if not (dotfiles_absent or dotfiles_unlinked or dotfiles_mislinked) %}
+_All managed dotfiles are correctly linked into the clone._
+{% endif %}
+
+### Uncommitted changes — {{ dotfiles_dirty | length }}
+{% if dotfiles_dirty %}
+Edits made on this Mac that are not pushed. Because `~/.zshrc` is a symlink, editing
+it edits the clone's working copy — so these changes exist **only on this machine**
+and will not reach your other Macs until committed and pushed:
+
+```
+{% for line in dotfiles_dirty %}
+{{ line }}
+{% endfor %}
+```
+{% if dotfiles_dirty_diff %}
+
+Diff reads `-` committed `{{ dotfiles_repo_version }}`, `+` this Mac:
+
+```diff
+{{ dotfiles_dirty_diff }}
+```
+{% endif %}
+{% if dotfiles_dirty | select('match', '\?\?') | list %}
+Lines beginning `??` are untracked files, which have no committed version to diff
+against — they exist only on this Mac.
+{% endif %}
+
+**This will break the next dotfiles run.** The role clones with the `git` module and
+does not pass `force`, so once the remote moves ahead of this clone the update aborts
+with *"Local modifications exist in the destination"*. It passes today only because the
+clone happens to be level with `{{ dotfiles_repo_version }}`. Resolve it either way —
+commit and push from `{{ dotfiles_repo_local_destination }}` to keep the change and
+share it with your other Macs, or `git -C {{ dotfiles_repo_local_destination }} checkout
+--` to discard it.
+{% else %}
+_Clean working tree._
+{% endif %}
+
+### Sync with the remote
+{% if not dotfiles_remote_head %}
+Could not read `{{ dotfiles_repo }}` — no network, or the remote is unreachable.
+{% elif dotfiles_local_head == dotfiles_remote_head %}
+_Up to date with `{{ dotfiles_repo_version }}` (`{{ dotfiles_local_head[:8] }}`)._
+{% else %}
+This clone is at `{{ dotfiles_local_head[:8] }}`, the remote `{{ dotfiles_repo_version }}`
+is at `{{ dotfiles_remote_head[:8] }}`. Usually that means the Mac is behind, and
+re-running `--tags dotfiles` fast-forwards it — but see Caveats: a local commit you
+never pushed looks identical from here.
+{% endif %}
+{% endif %}
+
+### Local files vs. the repo — {{ dotfiles_realfiles | default([]) | length }} compared
+{% if not dotfiles_realfiles | default([]) %}
+_Nothing to compare: every managed dotfile is either a symlink into the clone — whose
+contents are the repo's by definition — or absent from `{{ dotfiles_home }}`._
+{% else %}
+These are real files rather than symlinks, so their contents can differ from
+`{{ dotfiles_repo_version }}`. Diff reads `-` repo, `+` this Mac:
+{% for d in dotfiles_diffs.results | default([]) %}
+
+**`{{ d.item }}`** — {% if d.rc == 0 %}identical to the repo{% elif d.rc == 1 %}**differs**{% else %}not present in the repo{% endif %}
+{% if d.rc == 1 %}
+
+```diff
+{{ d.stdout }}
+```
+{% endif %}
+{% endfor %}
+{% endif %}
+
+
+---
+
 ## Caveats
 
 - `brew leaves --installed-on-request` omits a formula you installed by hand that
@@ -150,3 +269,13 @@ _None._
   "missing" when the package is present under a different token
   (`pkg-config` → `pkgconf` is the live example in this repo).
 - `mas list` only sees apps the Mac App Store installed for the signed-in account.
+- Producing the diff above copies the Mac's real dotfiles to the control node under
+  `drift-reports/.staged/<host>/`, alongside a shallow clone of the dotfiles repo in
+  `drift-reports/.dotfiles-cache/`. Both sit in gitignored, disposable space and can be
+  deleted at any time.
+- The dotfiles check compares the clone against the remote; it never fetches. A clone
+  that is *ahead* of the remote (committed locally, not pushed) reads the same as one
+  that is behind — both simply differ from `{{ dotfiles_repo_version }}`.
+- `~/.zshrc` runs `ssh-add` for the four keys installed by
+  `post_provision_tasks/add_ssh_keys.yml`. If a key is renamed in one place it must be
+  renamed in the other, or every new shell prints an error.

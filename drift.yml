@@ -1,8 +1,8 @@
 ---
 # Read-only reconciliation report: what config.yml declares vs. what is actually
 # installed. Nothing here installs, upgrades, removes, or writes to the Mac --
-# every task is a `command` with `changed_when: false`, so it is safe to run at
-# any time, including on the work Mac.
+# every task is either a `command` with `changed_when: false` or a `stat`, so it
+# is safe to run at any time, including on the work Mac.
 #
 #   ansible-playbook drift.yml --limit macbook
 #   ansible-playbook drift.yml --limit work_mac
@@ -21,6 +21,10 @@
 
   vars:
     drift_report_dir: "{{ playbook_dir }}/drift-reports"
+    # Both live under the gitignored drift-reports/ and hold only copies of
+    # files already on disk elsewhere, so they are safe to delete at any time.
+    dotfiles_cache_dir: "{{ playbook_dir }}/drift-reports/.dotfiles-cache"
+    dotfiles_staged_dir: "{{ playbook_dir }}/drift-reports/.staged/{{ inventory_hostname }}"
 
   pre_tasks:
     - name: Include playbook configuration.
@@ -76,6 +80,131 @@
     - name: Collect Mac App Store apps with updates available.
       ansible.builtin.command: mas outdated
       register: mas_outdated_raw
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    # The dotfiles role symlinks ~/.zshrc at the clone in
+    # dotfiles_repo_local_destination, so file *contents* cannot drift from the
+    # repo -- only the clone can. Three things actually go wrong: the link gets
+    # replaced by a real file, the clone has uncommitted edits, or the clone is
+    # behind the remote. `git ls-remote` reads the remote without touching the
+    # clone, so nothing here fetches or writes.
+    - name: Check whether the dotfiles clone exists.
+      ansible.builtin.stat:
+        path: "{{ dotfiles_repo_local_destination }}/.git"
+      register: dotfiles_git_dir
+
+    - name: Inspect the dotfiles linked into the home folder.
+      ansible.builtin.stat:
+        path: "{{ dotfiles_home }}/{{ item }}"
+      loop: "{{ dotfiles_files | default([]) }}"
+      register: dotfiles_link_stat
+
+    # noqa below: the git *module* would clone or fetch. These are reads.
+    - name: Collect the commit the dotfiles clone sits on.  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: "git -C {{ dotfiles_repo_local_destination }} rev-parse HEAD"
+      register: dotfiles_head
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when: dotfiles_git_dir.stat.exists
+
+    # noqa below: the git *module* would clone or fetch. These are reads.
+    - name: Collect uncommitted changes in the dotfiles clone.  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: "git -C {{ dotfiles_repo_local_destination }} status --porcelain"
+      register: dotfiles_status
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when: dotfiles_git_dir.stat.exists
+
+    # noqa below: the git *module* would clone or fetch. These are reads.
+    # `status --porcelain` names the changed files; this shows what actually
+    # changed in them. Against HEAD, so staged edits count too.
+    - name: Collect the content of uncommitted dotfiles changes.  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: "git -C {{ dotfiles_repo_local_destination }} diff HEAD --"
+      register: dotfiles_local_diff
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when: dotfiles_git_dir.stat.exists
+
+    - name: Collect the dotfiles remote tip.  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: "git ls-remote {{ dotfiles_repo }} {{ dotfiles_repo_version }}"
+      register: dotfiles_remote
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    # A symlinked dotfile *is* the repo file, so only real files can differ in
+    # content. That is the never-applied Mac, or one where the link was replaced.
+    - name: Note which declared dotfiles are real files rather than links.
+      ansible.builtin.set_fact:
+        dotfiles_realfiles: >-
+          {{ dotfiles_link_stat.results | default([]) | selectattr('stat.exists')
+             | selectattr('stat.islnk', 'defined') | rejectattr('stat.islnk')
+             | map(attribute='item') | list }}
+
+    # Diffing needs a copy of the repo somewhere. The control node is the only
+    # safe place to put one -- cloning onto the Mac would be a write.
+    # noqa below: this play uses the default linear strategy, not free.
+    - name: Cache the dotfiles repo on the control node.  # noqa: run-once[task]
+      ansible.builtin.git:
+        repo: "{{ dotfiles_repo }}"
+        dest: "{{ dotfiles_cache_dir }}"
+        version: "{{ dotfiles_repo_version }}"
+        depth: 1
+        force: true
+      delegate_to: localhost
+      run_once: true
+      changed_when: false
+      when: dotfiles_realfiles | length > 0
+
+    - name: Read the on-disk dotfiles that are not links.
+      ansible.builtin.slurp:
+        src: "{{ dotfiles_home }}/{{ item }}"
+      loop: "{{ dotfiles_realfiles }}"
+      register: dotfiles_slurped
+
+    # `copy` will not create a missing parent directory for a file destination.
+    - name: Ensure the staging directory exists on the control node.
+      ansible.builtin.file:
+        path: "{{ dotfiles_staged_dir }}"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      changed_when: false
+      when: dotfiles_realfiles | length > 0
+
+    - name: Stage the on-disk copies on the control node.
+      ansible.builtin.copy:
+        content: "{{ item.content | b64decode }}"
+        dest: "{{ dotfiles_staged_dir }}/{{ item.item }}"
+        mode: '0600'
+      loop: "{{ dotfiles_slurped.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item | default('') }}"
+      delegate_to: localhost
+      changed_when: false
+      when: item.content is defined
+
+    # rc 0 = identical, 1 = differs, 2 = the repo has no such file.
+    - name: Compare the on-disk dotfiles against the repo.
+      ansible.builtin.command:
+        cmd: >-
+          diff -u
+          --label "repo/{{ item }}"
+          --label "{{ inventory_hostname }}/{{ item }}"
+          {{ dotfiles_cache_dir }}/{{ item }}
+          {{ dotfiles_staged_dir }}/{{ item }}
+      loop: "{{ dotfiles_realfiles }}"
+      register: dotfiles_diffs
+      delegate_to: localhost
       changed_when: false
       check_mode: false
       failed_when: false
@@ -137,6 +266,25 @@
         mas_outdated: >-
           {{ mas_outdated_raw.stdout_lines | default([]) | select('match', '\s*\d+\s') | list }}
 
+    - name: Compute dotfiles drift.
+      ansible.builtin.set_fact:
+        dotfiles_applied: "{{ dotfiles_git_dir.stat.exists }}"
+        dotfiles_local_head: "{{ (dotfiles_head.stdout | default('')) | trim }}"
+        dotfiles_remote_head: "{{ ((dotfiles_remote.stdout | default('')).split() | first | default('')) | trim }}"
+        dotfiles_dirty: "{{ dotfiles_status.stdout_lines | default([]) | select | list }}"
+        dotfiles_dirty_diff: "{{ (dotfiles_local_diff.stdout | default('')) | trim }}"
+        dotfiles_absent: >-
+          {{ dotfiles_link_stat.results | default([]) | rejectattr('stat.exists')
+             | map(attribute='item') | list }}
+        dotfiles_unlinked: "{{ dotfiles_realfiles | default([]) }}"
+        # Compared against the whole clone rather than the exact filename: a link
+        # aimed at the wrong file *inside* the clone is not worth the complexity.
+        dotfiles_mislinked: >-
+          {{ dotfiles_link_stat.results | default([])
+             | selectattr('stat.islnk', 'defined') | selectattr('stat.islnk')
+             | rejectattr('stat.lnk_source', 'search', '^' ~ (dotfiles_repo_local_destination | regex_escape) ~ '/')
+             | map(attribute='item') | list }}
+
     # ---------------------------------------------------------------- report
     - name: Ensure the report directory exists.
       ansible.builtin.file:
@@ -165,5 +313,9 @@
           {{ casks_lingering | length }} |
           mas {{ mas_missing | length }} / {{ mas_unmanaged | length }} /
           {{ mas_lingering | length }} |
-          {{ mas_outdated | length }} update(s) available
+          {{ mas_outdated | length }} update(s) available |
+          dotfiles {{ 'not applied' if not dotfiles_applied else
+            (((dotfiles_absent + dotfiles_unlinked + dotfiles_mislinked) | length ~ ' link issue(s), ') ~
+             (dotfiles_dirty | length ~ ' uncommitted, ') ~
+             ('behind' if (dotfiles_remote_head and dotfiles_local_head != dotfiles_remote_head) else 'current')) }}
           -- full report at {{ drift_report_dir }}/{{ inventory_hostname }}.md

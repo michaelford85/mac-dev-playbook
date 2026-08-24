@@ -45,14 +45,31 @@ source ~/.zprofile
 brew install pyenv
 ```
 
-Add pyenv to your shell:
+Add pyenv to your shell. The durable home for this is the **`.zshrc` in your dotfiles
+repo**, not `~/.zprofile`. `~/.zprofile` is not managed by this playbook — it is absent
+from `dotfiles_files`, and the `main.yml` tasks that once wrote to it are commented out —
+so anything added there is invisible to `drift.yml` and lost on a rebuild. Commit this to
+the dotfiles repo instead:
+
+```zsh
+# pyenv -- installed via Homebrew (see homebrew_installed_packages).
+export PYENV_ROOT="$HOME/.pyenv"
+command -v pyenv >/dev/null && eval "$(pyenv init - zsh)"
+```
+
+The `dotfiles` tag links that file to `~/.zshrc`. There is no `PATH` line because
+Homebrew puts pyenv at `/opt/homebrew/bin/pyenv`, already on `PATH` via `brew shellenv`
+— `$PYENV_ROOT/bin` only exists with the git-clone install method.
+
+The steps below need pyenv working *now*, before the playbook has ever run and linked
+your dotfiles, so enable it in the current shell:
 
 ```bash
-echo 'export PYENV_ROOT="$HOME/.pyenv"' >> ~/.zprofile
-echo 'command -v pyenv >/dev/null || export PATH="$PYENV_ROOT/bin:$PATH"' >> ~/.zprofile
-echo 'eval "$(pyenv init -)"' >> ~/.zprofile
-source ~/.zprofile
+eval "$(pyenv init - zsh)"
 ```
+
+Do not also append it to `~/.zprofile` — once the dotfiles land, pyenv would be
+initialised twice.
 
 ### 4. Install the Latest Stable Python Version
 
