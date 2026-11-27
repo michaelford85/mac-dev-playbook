@@ -1,6 +1,12 @@
-# Task: Copy AWS VM SSH keys to ~/.ssh/
-# This task copies the AWS VM SSH keys from the specified source directory to the ~/.ssh/ directory on the target machine.
-# The keys are copied with the specified owner, group, and mode permissions.
+# Task: Install SSH keys from 1Password into ~/.ssh/
+#
+# The four private keys come from 1Password "SSH Key" items rather than from
+# Dropbox. The lookup runs on the *control node*, not on the Mac, so it is the
+# control node that needs an authenticated `op` session -- the Macs never need
+# the 1Password CLI. Sessions expire after ~30 minutes idle, so run
+# `eval "$(op signin)"` in the shell that launches the playbook.
+#
+# ~/.ssh/config is not a key and still comes from Dropbox, below.
 ---
 - name: Ensure the ~/.ssh directory exists
   ansible.builtin.file:
@@ -8,54 +14,71 @@
     state: directory
     mode: '0700'
 
-- name: Check if AWS VM SSH keys already exist
+# A missing session otherwise surfaces as an opaque lookup traceback, one per
+# host, halfway through the run.
+- name: Check for an authenticated 1Password session on the control node
+  ansible.builtin.command:
+    cmd: op whoami
+  delegate_to: localhost
+  run_once: true
+  changed_when: false
+  failed_when: false
+  register: op_session
+
+- name: Fail early when the 1Password session has expired
+  ansible.builtin.assert:
+    that: op_session.rc == 0
+    fail_msg: >-
+      No authenticated `op` session on the control node, so the SSH keys cannot be
+      fetched. Run `eval "$(op signin)"` in the shell running this playbook, then
+      re-run. Sessions expire after about 30 minutes idle.
+    success_msg: "1Password session is live; SSH keys can be fetched."
+    quiet: true
+  run_once: true
+
+# `item` is the 1Password item title -- these do not match the filenames, so the
+# mapping is explicit. `dest` is the filename under ~/.ssh/. fordlab lives in the
+# shared `homelab` vault; the rest are in `homelab-private`. ssh_format=true
+# normalises all four to OpenSSH; the two AWS keys are stored as PKCS#1 RSA, and
+# `ssh -i` reads either.
+# Unlike the old Dropbox copy, this converges: 1Password is the source of truth,
+# so a key whose contents have drifted is rewritten rather than left alone.
+- name: Install SSH private keys from 1Password
+  ansible.builtin.copy:
+    content: "{{ lookup('community.general.onepassword_ssh_key', item.item, vault=item.vault, ssh_format=true) | trim }}\n"
+    dest: "{{ home_path }}/.ssh/{{ item.dest }}"
+    owner: "{{ ansible_facts['user_id'] }}"
+    group: staff
+    mode: '0600'
+  loop:
+    - { item: aws-useast-1, vault: homelab-private, dest: mford-useast-1-key.pem }
+    - { item: aws-useast-2, vault: homelab-private, dest: mford-useast-2-key.pem }
+    - { item: github-michaelford85, vault: homelab-private, dest: michaelford85_github.pem }
+    - { item: fordlab, vault: homelab, dest: fordlab.pem }
+  no_log: true
+
+# no_log above hides the loop entirely, including which key failed, so confirm
+# the results separately with a task that handles no secrets.
+- name: Confirm each key landed in ~/.ssh/
   ansible.builtin.stat:
     path: "{{ home_path }}/.ssh/{{ item }}"
   loop:
     - mford-useast-1-key.pem
     - mford-useast-2-key.pem
-  register: aws_keys_stat
+    - michaelford85_github.pem
+    - fordlab.pem
+  register: ssh_keys_stat
 
-- name: Copy AWS VM SSH keys to ~/.ssh/ if not present
-  ansible.builtin.copy:
-    src: "{{ dropbox_local_path }}/My Documents/SSH Keys/AWS/{{ item.item }}"
-    remote_src: true
-    dest: "{{ home_path }}/.ssh/{{ item.item }}"
-    owner: "{{ ansible_facts['user_id'] }}"
-    group: staff
-    mode: '0600'
-  loop: "{{ aws_keys_stat.results }}"
-  when: not item.stat.exists
-
-- name: Check if GCP VM SSH key exists
-  ansible.builtin.stat:
-    path: "{{ home_path }}/.ssh/michaelford85_github.pem"
-  register: gcp_key_stat
-
-- name: Copy GCP VM SSH key to ~/.ssh/ if not present
-  ansible.builtin.copy:
-    src: "{{ dropbox_local_path }}/My Documents/SSH Keys/Github/michaelford85/michaelford85_github.pem"
-    remote_src: true
-    dest: "{{ home_path }}/.ssh/michaelford85_github.pem"
-    owner: "{{ ansible_facts['user_id'] }}"
-    group: staff
-    mode: '0600'
-  when: not gcp_key_stat.stat.exists
-
-- name: Check if Home Lab SSH key exists
-  ansible.builtin.stat:
-    path: "{{ home_path }}/.ssh/fordlab.pem"
-  register: home_lab_key_stat
-
-- name: Copy Home Lab SSH key to ~/.ssh/ if not present
-  ansible.builtin.copy:
-    src: "{{ dropbox_local_path }}/My Documents/SSH Keys/Home Lab/fordlab.pem"
-    remote_src: true
-    dest: "{{ home_path }}/.ssh/fordlab.pem"
-    owner: "{{ ansible_facts['user_id'] }}"
-    group: staff
-    mode: '0600'
-  when: not home_lab_key_stat.stat.exists
+- name: Assert the keys are present and non-empty
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.size > 0
+    fail_msg: "{{ item.item }} is missing or empty in {{ home_path }}/.ssh/"
+    quiet: true
+  loop: "{{ ssh_keys_stat.results }}"
+  loop_control:
+    label: "{{ item.item }}"
 
 - name: Check if Github SSH Config file exists
   ansible.builtin.stat:

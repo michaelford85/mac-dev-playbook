@@ -51,9 +51,9 @@ Always pass `--limit`.
 Before starting, I completed Apple's mandatory macOS setup wizard (creating a local user account, and optionally signing into my iCloud account). Once on the macOS desktop, I do the following (in order):
 
   - SSH setup.
-    - Manually copy the private SSH key that is needed to log into the remote Ansible machine, from Dropbox (via Airdrop or Web GUI) at `/Dropbox/My Documents/SSH Keys/Home Lab/fordlab.pem`.
+    - Manually copy the private SSH key that is needed to log into the remote Ansible machine. It is the `private key` field of the `fordlab` item in the **`homelab`** 1Password vault — save it to `~/.ssh/fordlab.pem` and `chmod 600` it. On a fresh Mac that means copying it out of the 1Password app or web GUI; once `op` exists, `op read "op://homelab/fordlab/private key" --out-file ~/.ssh/fordlab.pem` does it.
   - Turn on [Remote Login](https://support.apple.com/guide/mac-help/allow-a-remote-computer-to-access-your-mac-mchlp1066/mac) and [Screen Sharing](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac) in Settings on Target Mac
-  - Ensure that the appropriate SSH Public key (at `/Dropbox/My Documents/SSH Keys/Home Lab/fordlab.pub`) that allows remote access is populated in `~/.ssh/authorized_keys` on the target Mac.
+  - Ensure that the appropriate SSH Public key (the `public key` field of that same `fordlab` item) that allows remote access is populated in `~/.ssh/authorized_keys` on the target Mac.
   - Sign into:
     - iCloud
     - iMessage
@@ -108,7 +108,8 @@ target every personal Mac at once.
   - [Docker Desktop](https://www.docker.com/products/docker-desktop/) — must be installed *and* uninstalled manually
 
 - **Set up Dropbox and sync the following folders** (on the target Mac). Do this before the
-  `post` pass, which reads SSH keys and configs out of Dropbox:
+  `post` pass, which reads the SSH config and the app configs out of Dropbox. The SSH keys
+  themselves no longer come from Dropbox — they are pulled from 1Password:
   - `{{ dropbox_local_path }}/apps/`
   - `{{ dropbox_local_path }}/My Documents/Macbook Ansible Restore/`
 
@@ -203,8 +204,10 @@ target every personal Mac at once.
   - ![Blu Ray and DVD Settings](./images/dvd_blu_ray.png)
 - Wallpaper
   - Located in `{{ dropbox_local_path }}/My Documents/Desktop Backgrounds`
-- **Third pass — post-provision tasks.** Run last; these copy SSH keys and configs out of
-  Dropbox, so Dropbox must be fully synced first.
+- **Third pass — post-provision tasks.** Run last; these pull the four SSH keys from
+  1Password and copy the SSH config and app configs out of Dropbox, so Dropbox must be fully
+  synced first. The 1Password lookup runs on the *control node*, so that shell needs a live
+  session — `eval "$(op signin)"` — before the run. The Macs never need the `op` CLI.
   - `$ ansible-playbook main.yml --limit macbook --tags "post"`
 
 ### Manual Application Configurations
