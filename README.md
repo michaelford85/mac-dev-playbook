@@ -324,15 +324,17 @@ Add the host to the `inventory` file under the appropriate group:
 
 ```ini
 [macbook]
-10.0.30.21  ansible_user=mford ansible_ssh_private_key_file=~/.ssh/fordlab.pem ansible_python_interpreter=/opt/homebrew/bin/python3
+192.0.2.10  ansible_user=mford ansible_ssh_private_key_file=~/.ssh/fordlab.pem ansible_python_interpreter=/opt/homebrew/bin/python3
 
 [personal_macs:children]
 macbook
 macmini
 ```
 
-The play targets `personal_macs:work_mac`, so a host outside those groups is never picked
-up. `inventory` is gitignored. If SSH keys are not used, add `--ask-pass` when running
+The address above is a documentation placeholder (RFC 5737) -- substitute the Mac's real
+one. Real addresses belong in `inventory`, which is gitignored, because this repo is
+public. The play targets `personal_macs:work_mac`, so a host outside those groups is
+never picked up. If SSH keys are not used, add `--ask-pass` when running
 `ansible-playbook`.
 
 ---

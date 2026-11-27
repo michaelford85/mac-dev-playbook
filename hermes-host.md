@@ -405,5 +405,5 @@ If Podman will not run reliably without a logged-in user, set
 `hermes_terminal_backend: local`. Tool commands then run directly as `hermes`, which is
 still isolated from my own account.
 
-**The inventory connects over Wi-Fi** (`10.0.40.42`). Nothing in this playbook touches
+**The inventory connects to the mini over Wi-Fi.** Nothing in this playbook touches
 Wi-Fi: an earlier version turned it off and cut its own SSH connection mid-run.
