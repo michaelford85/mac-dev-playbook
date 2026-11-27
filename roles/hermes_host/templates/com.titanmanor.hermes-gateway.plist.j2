@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- {{ ansible_managed }} -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.titanmanor.hermes-gateway</string>
+  <key>UserName</key><string>{{ hermes_user }}</string>
+  <key>WorkingDirectory</key><string>{{ hermes_home }}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{ hermes_home }}/.local/bin/hermes</string>
+    <string>gateway</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>{{ hermes_home }}</string>
+    <key>HERMES_HOME</key><string>{{ hermes_home }}/.hermes</string>
+    <key>PATH</key><string>{{ hermes_home }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+{% if hermes_terminal_backend == 'docker' %}
+    <key>DOCKER_HOST</key><string>unix://{{ hermes_podman_socket_path }}</string>
+{% endif %}
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>{{ hermes_home }}/Library/Logs/hermes-gateway.log</string>
+  <key>StandardErrorPath</key><string>{{ hermes_home }}/Library/Logs/hermes-gateway.log</string>
+</dict>
+</plist>

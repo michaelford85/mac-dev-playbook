@@ -1,0 +1,21 @@
+---
+# Standard (non-admin), hidden account with no password: it cannot log in at
+# the login window, and it has no access to Michael's Keychain, Dropbox,
+# 1Password, browser profiles, or SMB mounts.
+- name: Create the hermes service account.
+  ansible.builtin.user:
+    name: "{{ hermes_user }}"
+    comment: Hermes Agent
+    shell: /bin/zsh
+    create_home: true
+    hidden: true
+  become: true
+
+- name: Create hermes log directory.
+  ansible.builtin.file:
+    path: "{{ hermes_home }}/Library/Logs"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0700"
+  become: true

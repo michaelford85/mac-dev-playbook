@@ -1,0 +1,83 @@
+---
+# Hermes host settings. No secret values in this file: secrets are looked up
+# from 1Password at run time (see hermes_secrets below).
+
+# --- Accounts ---
+hermes_user: hermes
+hermes_home: "/Users/{{ hermes_user }}"
+# The admin account that owns Homebrew on the mini.
+hermes_brew_owner: "{{ ansible_facts['user_id'] }}"
+
+# --- Power (machine-wide, but only needed because of the agent) ---
+hermes_pmset:
+  sleep: 0            # never sleep: scheduled jobs must fire
+  displaysleep: 10
+  autorestart: 1      # come back after a power loss
+  womp: 1             # wake on LAN
+
+# --- Main model ---
+# Anthropic for chat and tool use: the base M2 needed ~20 minutes per tool-using
+# reply on the local 14B model at 64k context. Auxiliary tasks (compression,
+# vision) follow the main model when left on "auto".
+# Set hermes_model_provider: custom to go back to the local Ollama model.
+hermes_model_provider: anthropic
+hermes_model: claude-sonnet-5-5
+
+# Tool groups the agent never gets. The hermes user has no screen session,
+# so these could not work anyway; disabling them makes that explicit.
+hermes_disabled_toolsets:
+  - computer_use
+  - desktop_ui
+
+# --- Slack home channel (where cron results go) ---
+# IDs, not secrets. Written by `/hermes sethome` in #oracle; kept here so
+# Ansible does not erase them.
+hermes_slack_home_channel:
+  chat_id: C0CMH1KCBD0
+  name: oracle
+  user_id: U0CMF1H7GKY
+  scope_id: T0CM1JS6C1M
+
+# --- Local model (Ollama) ---
+# Still installed and available as the "ollama" provider, but not the default.
+# Hermes needs at least 64k tokens of context for agentic work with tools.
+# 14B-class at 4-bit plus a 64k q8 KV cache is ~15GB; raise the GPU wired
+# limit so it fits. Fall back to an 8B-class model if memory gets tight.
+hermes_local_model: "qwen3:14b"
+hermes_model_context: 65536
+hermes_local_model_alias: "{{ hermes_local_model | replace(':', '-') }}-64k"
+hermes_gpu_wired_limit_mb: 18432
+hermes_ollama_env:
+  OLLAMA_HOST: "127.0.0.1:11434"     # localhost only
+  OLLAMA_KEEP_ALIVE: "5m"            # give memory back to HandBrake between jobs
+  OLLAMA_MAX_LOADED_MODELS: "1"
+  OLLAMA_NUM_PARALLEL: "1"
+  OLLAMA_FLASH_ATTENTION: "1"
+  OLLAMA_KV_CACHE_TYPE: "q8_0"       # halves KV cache memory at 64k context
+
+# --- Tool sandbox ---
+# docker = tool commands run in a container on a Podman VM (preferred).
+# local  = tool commands run directly as the hermes user (fallback if Podman
+#          won't run headless under launchd).
+hermes_terminal_backend: docker
+hermes_podman_machine: { cpus: 2, memory_mb: 3072, disk_gb: 40 }
+# Podman puts its API socket under $TMPDIR, which differs between launchd and
+# sudo. Pin it so the socket path is the same everywhere.
+hermes_podman_tmpdir: "{{ hermes_home }}/.cache/podman-tmp"
+hermes_podman_socket_path: "{{ hermes_podman_tmpdir }}/podman/podman-machine-default-api.sock"
+hermes_container: { image: "python:3.11-slim", cpu: 2, memory_mb: 2048, disk_mb: 20480 }
+
+# --- Hermes install ---
+hermes_install_url: "https://hermes-agent.nousresearch.com/install.sh"
+hermes_install_flags: "--non-interactive --skip-computer-use"
+
+# --- Secrets (1Password) ---
+# Vault "Hermes" (NOT Homelab: the service account can read the whole vault).
+# Item "Hermes Agent" with these fields.
+hermes_op_vault: Hermes
+hermes_op_item: Hermes Agent
+hermes_secrets:
+  slack_bot_token: "{{ lookup('community.general.onepassword', hermes_op_item, field='slack_bot_token', vault=hermes_op_vault) }}"
+  slack_app_token: "{{ lookup('community.general.onepassword', hermes_op_item, field='slack_app_token', vault=hermes_op_vault) }}"
+  slack_allowed_users: "{{ lookup('community.general.onepassword', hermes_op_item, field='slack_allowed_users', vault=hermes_op_vault) }}"
+  anthropic_api_key: "{{ lookup('community.general.onepassword', hermes_op_item, field='anthropic_api_key', vault=hermes_op_vault) }}"

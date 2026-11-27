@@ -1,0 +1,24 @@
+---
+- name: Ensure hermes .ssh directory.
+  ansible.builtin.file:
+    path: "{{ hermes_home }}/.ssh"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0700"
+  become: true
+
+- name: Generate a dedicated SSH key for the agent.
+  community.crypto.openssh_keypair:
+    path: "{{ hermes_home }}/.ssh/id_ed25519"
+    type: ed25519
+    comment: "hermes@mac-mini"
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0600"
+  become: true
+  register: hermes_ssh_key
+
+- name: Show the public key to authorize (read-only) on infra01 and the NUC.
+  ansible.builtin.debug:
+    msg: "{{ hermes_ssh_key.public_key }}"

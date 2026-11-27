@@ -1,0 +1,32 @@
+---
+- name: Read current power settings.
+  ansible.builtin.command: pmset -g custom
+  register: hermes_pmset_current
+  changed_when: false
+
+- name: Apply power settings.
+  ansible.builtin.command: "pmset -a {{ item.key }} {{ item.value }}"
+  loop: "{{ hermes_pmset | dict2items }}"
+  when: >-
+    (hermes_pmset_current.stdout | regex_findall('(?m)^\s*' ~ item.key ~ '\s+(\d+)') | unique)
+    != [item.value | string]
+  become: true
+
+- name: Install GPU wired-memory limit daemon (sysctl does not persist).
+  ansible.builtin.template:
+    src: com.titanmanor.gpu-wired-limit.plist.j2
+    dest: /Library/LaunchDaemons/com.titanmanor.gpu-wired-limit.plist
+    owner: root
+    group: wheel
+    mode: "0644"
+  become: true
+
+- name: Read current GPU wired limit.
+  ansible.builtin.command: sysctl -n iogpu.wired_limit_mb
+  register: hermes_wired_current
+  changed_when: false
+
+- name: Apply GPU wired limit now.
+  ansible.builtin.command: "sysctl iogpu.wired_limit_mb={{ hermes_gpu_wired_limit_mb }}"
+  when: hermes_wired_current.stdout | int != hermes_gpu_wired_limit_mb | int
+  become: true

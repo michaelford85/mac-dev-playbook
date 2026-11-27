@@ -139,6 +139,17 @@
       become_user: "{{ ansible_facts['user_id'] }}"
       tags: ['homebrew']
 
+    # Install host-specific App Store apps. Runs as the signed-in user (no become)
+    # so mas talks to that user's App Store session.
+    - name: Install MacBook-only App Store apps
+      community.general.mas:
+        id: "{{ mas_macbook_apps | map(attribute='id') | list }}"
+        state: present
+      when:
+        - "'macbook' in group_names"
+        - mas_macbook_apps | default([]) | length > 0
+      tags: ['mas']
+
     - ansible.builtin.debug:
         msg: "This playbook is running properly."
     - ansible.builtin.import_tasks: tasks/sudoers.yml
@@ -168,3 +179,4 @@
           loop_control:
             loop_var: outer_item
           with_fileglob: "{{ post_provision_tasks | default(omit) }}"
+

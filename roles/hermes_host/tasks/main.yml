@@ -1,0 +1,29 @@
+---
+- name: Power and network settings.
+  ansible.builtin.import_tasks: power.yml
+  tags: ['hermes', 'power']
+
+- name: Hermes service account.
+  ansible.builtin.import_tasks: user.yml
+  tags: ['hermes', 'user']
+
+- name: Homebrew packages for the agent stack.
+  ansible.builtin.import_tasks: packages.yml
+  tags: ['hermes', 'packages']
+
+- name: Ollama local model server.
+  ansible.builtin.import_tasks: ollama.yml
+  tags: ['hermes', 'ollama']
+
+- name: Podman tool sandbox.
+  ansible.builtin.import_tasks: podman.yml
+  when: hermes_terminal_backend == 'docker'
+  tags: ['hermes', 'podman']
+
+- name: Hermes Agent and gateway.
+  ansible.builtin.import_tasks: hermes.yml
+  tags: ['hermes', 'agent']
+
+- name: SSH identity for read-only homelab access.
+  ansible.builtin.import_tasks: ssh.yml
+  tags: ['hermes', 'ssh']

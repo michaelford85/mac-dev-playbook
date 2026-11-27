@@ -1,0 +1,12 @@
+---
+# Installed into Michael's Homebrew (/opt/homebrew); binaries are world-executable,
+# so the hermes account runs them without owning Homebrew.
+- name: Install agent stack formulae.
+  community.general.homebrew:
+    name:
+      - ollama
+      - podman
+      - docker   # CLI only; talks to the Podman VM through DOCKER_HOST
+    state: present
+  become: true
+  become_user: "{{ hermes_brew_owner }}"

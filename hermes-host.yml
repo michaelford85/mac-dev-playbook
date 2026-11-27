@@ -1,0 +1,22 @@
+---
+# Provisions the Mac mini as the always-on Hermes agent host.
+# Separate from main.yml on purpose: main.yml configures Michael's own account,
+# this configures a dedicated, non-admin `hermes` service account and its daemons.
+#
+# Run from the NUC (controller), with the 1Password CLI signed in through a
+# service account scoped to the Hermes vault only:
+#   export OP_SERVICE_ACCOUNT_TOKEN=...   # from 1Password, never committed
+#   ansible-playbook hermes-host.yml --check --diff
+#   ansible-playbook hermes-host.yml
+- name: Configure the Hermes agent host.
+  hosts: macmini
+  gather_facts: true
+
+  vars_files:
+    - hermes.config.yml
+
+  environment:
+    PATH: "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+  roles:
+    - role: hermes_host

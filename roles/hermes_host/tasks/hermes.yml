@@ -1,0 +1,73 @@
+---
+- name: Install Hermes Agent as the hermes user.
+  ansible.builtin.shell: >-
+    set -o pipefail &&
+    curl -fsSL {{ hermes_install_url }} | bash -s -- {{ hermes_install_flags }}
+  args:
+    executable: /bin/bash
+    creates: "{{ hermes_home }}/.local/bin/hermes"
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Ensure Hermes home exists.
+  ansible.builtin.file:
+    path: "{{ hermes_home }}/.hermes"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0700"
+  become: true
+
+# Fully managed by Ansible: changes made with `hermes model` or `hermes setup`
+# are overwritten on the next run. Change settings in hermes.config.yml instead.
+- name: Write Hermes config.
+  ansible.builtin.template:
+    src: hermes-config.yaml.j2
+    dest: "{{ hermes_home }}/.hermes/config.yaml"
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0600"
+  become: true
+  notify: Restart hermes gateway
+
+- name: Write Hermes secrets from 1Password.
+  ansible.builtin.template:
+    src: hermes.env.j2
+    dest: "{{ hermes_home }}/.hermes/.env"
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0600"
+  become: true
+  no_log: true
+  notify: Restart hermes gateway
+
+# The socket path is pinned (hermes_podman_socket_path). The VM can take a
+# minute to boot after a restart, so wait for the socket rather than checking once.
+- name: Wait for the Podman API socket.
+  ansible.builtin.wait_for:
+    path: "{{ hermes_podman_socket_path }}"
+    timeout: 120
+    msg: >-
+      No Podman socket at {{ hermes_podman_socket_path }} after 120s. Check
+      /Users/hermes/Library/Logs/podman-machine.log, or set
+      hermes_terminal_backend: local in hermes.config.yml.
+  become: true
+  when: hermes_terminal_backend == 'docker'
+
+# Our own LaunchDaemon instead of `hermes gateway install`, which writes a
+# LaunchAgent that only runs while the hermes user is logged in.
+- name: Install Hermes gateway daemon.
+  ansible.builtin.template:
+    src: com.titanmanor.hermes-gateway.plist.j2
+    dest: /Library/LaunchDaemons/com.titanmanor.hermes-gateway.plist
+    owner: root
+    group: wheel
+    mode: "0644"
+  become: true
+  notify: Restart hermes gateway
+
+- name: Start the Hermes gateway.
+  community.general.launchd:
+    name: com.titanmanor.hermes-gateway
+    state: started
+  become: true

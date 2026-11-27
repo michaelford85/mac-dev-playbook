@@ -1,0 +1,59 @@
+---
+- name: Install Ollama daemon (runs at boot as hermes, no login needed).
+  ansible.builtin.template:
+    src: com.titanmanor.ollama.plist.j2
+    dest: /Library/LaunchDaemons/com.titanmanor.ollama.plist
+    owner: root
+    group: wheel
+    mode: "0644"
+  become: true
+  notify: Restart ollama
+
+- name: Start Ollama.
+  community.general.launchd:
+    name: com.titanmanor.ollama
+    state: started
+  become: true
+
+- name: Flush handlers so Ollama runs with the current settings.
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Ollama on localhost.
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 11434
+    timeout: 60
+
+- name: List installed models.
+  ansible.builtin.command: /opt/homebrew/bin/ollama list
+  register: hermes_ollama_models
+  changed_when: false
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Pull the local model.
+  ansible.builtin.command: "/opt/homebrew/bin/ollama pull {{ hermes_local_model }}"
+  when: hermes_local_model not in hermes_ollama_models.stdout
+  become: true
+  become_user: "{{ hermes_user }}"
+
+# Hermes documents setting context through a Modelfile alias.
+- name: Write 64k-context Modelfile.
+  ansible.builtin.copy:
+    dest: "{{ hermes_home }}/.ollama-Modelfile"
+    content: |
+      FROM {{ hermes_local_model }}
+      PARAMETER num_ctx {{ hermes_model_context }}
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0600"
+  become: true
+  register: hermes_modelfile
+
+- name: Create 64k-context model alias.
+  ansible.builtin.command: >-
+    /opt/homebrew/bin/ollama create {{ hermes_local_model_alias }}
+    -f {{ hermes_home }}/.ollama-Modelfile
+  when: hermes_modelfile is changed or hermes_local_model_alias not in hermes_ollama_models.stdout
+  become: true
+  become_user: "{{ hermes_user }}"

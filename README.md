@@ -377,6 +377,11 @@ profile can't silently provision the wrong machine.
 Host-specific packages layer on top of the shared lists, keyed by inventory group:
 `homebrew_macbook_packages`, `homebrew_macmini_cask_apps`, and so on.
 
+App Store apps follow the same pattern with `mas_macbook_apps` (Office, VMware Remote
+Console). These are installed by their own task in `main.yml` rather than by the
+`geerlingguy.mac.mas` role, and without `become`, so `mas` talks to the signed-in App
+Store session instead of running as root.
+
 Dotfiles are installed by default. Disable with:
 
 ```yaml
@@ -428,6 +433,24 @@ the pending updates instead; apply them from the App Store app.
 
 ---
 
+## Hermes Agent Host (Mac mini)
+
+`hermes-host.yml` is a separate playbook that turns the Mac mini into an always-on host
+for the Hermes AI agent: a dedicated non-admin `hermes` account, Ollama, a Podman sandbox
+and the Hermes gateway, all as LaunchDaemons, with secrets pulled from 1Password at run
+time. It targets the `macmini` group and does not use `config.yml`; its settings are in
+`hermes.config.yml`.
+
+```bash
+read -rsp "Paste token, then Enter: " OP_SERVICE_ACCOUNT_TOKEN && export OP_SERVICE_ACCOUNT_TOKEN; echo
+ansible-playbook hermes-host.yml --diff
+unset OP_SERVICE_ACCOUNT_TOKEN
+```
+
+Prerequisites, first-run order and troubleshooting: [hermes-host.md](hermes-host.md)
+
+---
+
 ## Full / From-Scratch Setup Guide
 
 A complete from-scratch macOS setup guide is available here:
@@ -459,4 +482,5 @@ This project was originally created by [Jeff Geerling](https://www.jeffgeerling.
 
 [badge-gh-actions]: https://github.com/michaelford85/mac-dev-playbook/actions/workflows/ci.yml/badge.svg?branch=master
 [link-gh-actions]:  https://github.com/michaelford85/mac-dev-playbook/actions/workflows/ci.yml
+
 

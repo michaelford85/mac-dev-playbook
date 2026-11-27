@@ -1,0 +1,45 @@
+---
+- name: List hermes Podman machines.
+  ansible.builtin.command: podman machine list --format "{{ '{{' }}.Name{{ '}}' }}"
+  register: hermes_podman_machines
+  changed_when: false
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Create the hermes Podman machine.
+  ansible.builtin.command: >-
+    podman machine init
+    --cpus {{ hermes_podman_machine.cpus }}
+    --memory {{ hermes_podman_machine.memory_mb }}
+    --disk-size {{ hermes_podman_machine.disk_gb }}
+  when: hermes_podman_machines.stdout | trim | length == 0
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Create pinned Podman TMPDIR (holds the API socket).
+  ansible.builtin.file:
+    path: "{{ hermes_podman_tmpdir }}"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0700"
+  become: true
+
+- name: Install Podman machine daemon (starts the VM at boot).
+  ansible.builtin.template:
+    src: com.titanmanor.podman-machine.plist.j2
+    dest: /Library/LaunchDaemons/com.titanmanor.podman-machine.plist
+    owner: root
+    group: wheel
+    mode: "0644"
+  become: true
+  notify: Restart podman machine
+
+- name: Flush handlers so the VM runs with the pinned TMPDIR.
+  ansible.builtin.meta: flush_handlers
+
+- name: Start the Podman machine.
+  community.general.launchd:
+    name: com.titanmanor.podman-machine
+    state: started
+  become: true

@@ -1,0 +1,49 @@
+# {{ ansible_managed }}
+# Edit hermes.config.yml in mac-dev-playbook, not this file.
+model:
+{% if hermes_model_provider == 'custom' %}
+  default: "{{ hermes_local_model_alias }}"
+  provider: "custom"
+  base_url: "http://127.0.0.1:11434/v1"
+{% else %}
+  default: "{{ hermes_model }}"
+  provider: "{{ hermes_model_provider }}"
+{% endif %}
+
+# Local Ollama stays reachable as a named provider (e.g. --provider ollama).
+providers:
+  ollama:
+    base_url: "http://127.0.0.1:11434/v1"
+
+agent:
+  disabled_toolsets:
+{% for t in hermes_disabled_toolsets %}
+    - {{ t }}
+{% endfor %}
+
+terminal:
+  backend: {{ hermes_terminal_backend }}
+{% if hermes_terminal_backend == 'docker' %}
+  docker_image: {{ hermes_container.image }}
+  container_cpu: {{ hermes_container.cpu }}
+  container_memory: {{ hermes_container.memory_mb }}
+  container_disk: {{ hermes_container.disk_mb }}
+  container_persistent: true
+{% endif %}
+
+platforms:
+  slack:
+    enabled: true
+    home_channel:
+      platform: slack
+      chat_id: {{ hermes_slack_home_channel.chat_id }}
+      name: {{ hermes_slack_home_channel.name }}
+      user_id: {{ hermes_slack_home_channel.user_id }}
+      scope_id: {{ hermes_slack_home_channel.scope_id }}
+
+onboarding:
+  seen:
+    profile_build_offered: true
+
+# Schema version written by `hermes doctor --fix`; bump if doctor reports it outdated.
+_config_version: 54
