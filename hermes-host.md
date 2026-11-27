@@ -92,18 +92,50 @@ These live outside the repo:
 ## Running It
 
 The service account token is only needed for the `agent` tag, which renders
-`~/.hermes/.env`. Load it into the shell without putting it in history or a file:
+`~/.hermes/.env`. Every other tag runs without it. Run the stages that need it in a
+**subshell**, so the token is never set in the shell you work in:
 
 ```bash
-read -rsp "Paste token, then Enter: " OP_SERVICE_ACCOUNT_TOKEN && export OP_SERVICE_ACCOUNT_TOKEN; echo
-ansible-playbook hermes-host.yml --diff
-unset OP_SERVICE_ACCOUNT_TOKEN
+( read -rsp "Paste token, then Enter: " OP_SERVICE_ACCOUNT_TOKEN; echo; export OP_SERVICE_ACCOUNT_TOKEN
+  ansible-playbook hermes-host.yml --tags agent --diff )
 ```
 
-While `OP_SERVICE_ACCOUNT_TOKEN` is set, `op` acts as the service account, so
-`op vault list` should show only `Hermes`. If it shows anything else, check
-`env | grep ^OP_`: `OP_CONNECT_HOST` and `OP_CONNECT_TOKEN` take precedence over the
-service account token.
+A full run includes the `agent` tag, so it needs the token the same way -- same
+subshell, without `--tags agent`.
+
+The subshell is the point, not a style preference. `export` followed by `unset`
+leaves the token set in your shell if the run is interrupted before the `unset`
+ever executes, and a leftover token silently breaks `main.yml` -- see below.
+
+### Never share a shell with main.yml
+
+The two playbooks authenticate to 1Password as **different principals**, and the
+two must never be set up in the same shell:
+
+| Playbook | Authenticates as | Needs | Can read |
+| --- | --- | --- | --- |
+| `main.yml` (`post_provision_tasks/add_ssh_keys.yml`) | you | `eval "$(op signin)"` | `homelab`, `homelab-private` |
+| `hermes-host.yml --tags agent` | the Hermes service account | `OP_SERVICE_ACCOUNT_TOKEN` | `Hermes` only |
+
+`OP_SERVICE_ACCOUNT_TOKEN` takes precedence over your own session, so while it is
+set `op` **is** the service account. The four SSH keys live in `homelab` and
+`homelab-private`, which that account deliberately cannot read, so a `main.yml` run
+from a shell that still has the token exported fails every key lookup. Those lookups
+are `no_log`, so the failure comes back censored and tells you very little -- which
+is exactly why this is worth avoiding by construction rather than by remembering.
+
+Check which identity is live before either run:
+
+```bash
+env | grep '^OP_'   # nothing for main.yml; only the token inside the agent subshell
+op vault list       # you: Private, hermes, homelab, homelab-private, Shared
+                    # service account: Hermes, and nothing else
+```
+
+If `op vault list` shows more than `Hermes` inside the subshell, or anything at all
+before a `main.yml` run, check `env | grep '^OP_'`: `OP_CONNECT_HOST` and
+`OP_CONNECT_TOKEN` take precedence over both the service account token and your own
+session.
 
 ### On a fresh mini
 

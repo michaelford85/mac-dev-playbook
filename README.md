@@ -259,6 +259,15 @@ eval "$(op signin)"
 Sessions expire after about 30 minutes idle, so re-run `eval "$(op signin)"` if a later `op`
 call complains about authentication.
 
+> **Keep this session clear of the Hermes service-account token.** `hermes-host.yml`'s
+> `agent` tag authenticates as a service account scoped to the `Hermes` vault alone, and
+> `OP_SERVICE_ACCOUNT_TOKEN` overrides your own session for as long as it is set. A
+> `main.yml` run from that shell cannot read `homelab` or `homelab-private`, so every SSH
+> key lookup in `add_ssh_keys.yml` fails — and those lookups are `no_log`, so the error is
+> censored and unhelpful. Run the agent stage in a subshell instead (see
+> [Hermes Agent Host](#hermes-agent-host-mac-mini)), and confirm `env | grep '^OP_'` is
+> empty before running `main.yml`.
+
 **5. The two secrets, from 1Password:**
 
 ```bash
@@ -441,11 +450,26 @@ and the Hermes gateway, all as LaunchDaemons, with secrets pulled from 1Password
 time. It targets the `macmini` group and does not use `config.yml`; its settings are in
 `hermes.config.yml`.
 
+Only the `agent` tag needs the 1Password service-account token. Run it in a subshell, so
+the token never exists in the shell you work in:
+
 ```bash
-read -rsp "Paste token, then Enter: " OP_SERVICE_ACCOUNT_TOKEN && export OP_SERVICE_ACCOUNT_TOKEN; echo
-ansible-playbook hermes-host.yml --diff
-unset OP_SERVICE_ACCOUNT_TOKEN
+( read -rsp "Paste token, then Enter: " OP_SERVICE_ACCOUNT_TOKEN; echo; export OP_SERVICE_ACCOUNT_TOKEN
+  ansible-playbook hermes-host.yml --tags agent --diff )
 ```
+
+A full run includes the `agent` tag, so give it the same subshell without
+`--tags agent`. Every other tag needs no token:
+
+```bash
+ansible-playbook hermes-host.yml --tags power,user,packages
+```
+
+**Do not export that token in a shell you then run `main.yml` from.** It overrides your
+own `op` session, and the service account can read only the `Hermes` vault — so the SSH
+key lookups, which need `homelab` and `homelab-private`, all fail. A subshell makes that
+impossible by construction; `export` plus `unset` does not, because an interrupted run
+never reaches the `unset`.
 
 Prerequisites, first-run order and troubleshooting: [hermes-host.md](hermes-host.md)
 
