@@ -13,6 +13,201 @@ nothing in `main.yml` to unpick.
 
 ---
 
+## How It Fits Together
+
+```mermaid
+flowchart LR
+  you["You<br/>Slack on desktop or phone"]
+
+  subgraph slack["Slack workspace: The Cave"]
+    alfred["Alfred app<br/>Socket Mode + /hermes"]
+    oracle["Home channel: oracle"]
+  end
+
+  subgraph cloud["Model provider"]
+    anthropic["Anthropic API<br/>default model"]
+  end
+
+  subgraph nuc["Ansible control node (NUC)"]
+    playbook["mac-dev-playbook<br/>hermes-host.yml"]
+    op["1Password CLI<br/>service account, Hermes vault read-only"]
+  end
+
+  subgraph mini["Mac mini, always on"]
+    subgraph hermesuser["hermes user: hidden, non-admin, no login"]
+      gateway["Hermes gateway<br/>LaunchDaemon"]
+      cron["Scheduler<br/>morning-digest 07:30 CT"]
+      ollama["Ollama<br/>optional local model, localhost only"]
+      sshkey[("~/.ssh<br/>agent key + host aliases")]
+      subgraph vm["Podman VM"]
+        sandbox["Tool sandbox container<br/>python:3.11-slim + ssh, curl, jq"]
+      end
+    end
+  end
+
+  subgraph infra["infra01, Docker host"]
+    ro["hermes-ro account<br/>forced-command SSH allow-list"]
+    helpers["Fixed root helpers via sudo<br/>docker ps / stats, Kuma metrics"]
+    docker["Docker containers<br/>Jellyfin, Pi-hole, Uptime Kuma, ..."]
+  end
+
+  you <--> alfred
+  gateway -- "outbound WebSocket" --> alfred
+  gateway -- "prompts + tool calls" --> anthropic
+  gateway -.-> ollama
+  cron --> gateway
+  gateway -- "posts results" --> oracle
+  gateway -- "runs tool commands" --> sandbox
+  sshkey -. "mounted read-only" .-> sandbox
+  sandbox -- "ssh infra01 monitors" --> ro
+  ro --> helpers
+  helpers --> docker
+  op -- "secrets at run time" --> playbook
+  playbook -- "SSH + Ansible" --> mini
+```
+
+Reading that from the left:
+
+- **Slack is the entire interface.** There is no web UI and no inbound port. You talk
+  to the bot in a Slack workspace, from a desktop or a phone, and it answers in the
+  same thread. The Slack app runs in Socket Mode, so the Mac mini opens an *outbound*
+  WebSocket and nothing on the network has to listen for incoming traffic.
+- **The gateway runs as a dedicated account with nobody logged in.** The `hermes` user
+  is hidden, non-admin and has no password, and every service is a LaunchDaemon with
+  `UserName` set rather than a LaunchAgent. A reboot brings the whole stack back by
+  itself, with no desktop session involved.
+- **The thinking happens in a cloud API by default.** A local Ollama model is also
+  installed and reachable as a second provider, bound to localhost only, but it is not
+  the default — see [Models](#models) for the measurements behind that choice.
+- **Tool commands never run on the Mac itself.** When the model wants to run something,
+  the gateway runs it inside a container in a Podman VM, built from `python:3.11-slim`
+  plus `openssh-client`, `curl` and `jq`. A mistaken or destructive command lands in a
+  disposable container rather than on macOS.
+- **The sandbox can reach other machines, but only one narrow way.** The agent's
+  `~/.ssh` is mounted into the container read-only, and its short aliases point at
+  accounts that accept a fixed allow-list of status commands and nothing else. The
+  agent cannot obtain a shell anywhere.
+- **Scheduled work posts into one channel.** Hermes has its own scheduler, which is why
+  the mini is configured never to sleep, and results go to the home channel rather than
+  a DM so there is a visible history. The jobs themselves are created in Hermes, not by
+  this playbook — Ansible's part is keeping the machine awake and the gateway running.
+- **Nothing here is configured by hand.** A separate Linux control node owns the whole
+  configuration, and secrets are read from 1Password at run time and rendered straight
+  into the service account's `~/.hermes/.env`, so they are never committed to this repo
+  and never pasted into a file by a person.
+
+---
+
+## What Happens During the Morning Digest
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant GW as Hermes gateway + scheduler
+  participant Model as Anthropic model
+  participant Sbx as Sandbox container
+  participant Infra as infra01 (hermes-ro)
+  participant Slack as Slack #35;oracle
+  GW->>Model: 07:30 CT, send morning-digest instructions
+  loop For each check
+    Model-->>GW: Tool call: ssh infra01 monitors / containers / failed-units / ...
+    GW->>Sbx: Run the command in the sandbox
+    Sbx->>Infra: SSH with the agent key, forced command (allow-list only)
+    Infra-->>Sbx: Plain-text status
+    Sbx-->>GW: Command output
+    GW->>Model: Tool result
+  end
+  Model->>Model: Apply thresholds and known-normal exceptions
+  Model-->>GW: Digest text
+  GW->>Slack: One-line all clear, or one bullet per issue
+```
+
+The thing to notice is what the model never does: it does not reach `infra01`, or the
+Mac, at any point. All it can do is ask the gateway to run a named tool. The gateway
+runs that command inside the sandbox container, and the command is then filtered a
+second time by the allow-list on the target host — so two independent layers have to
+agree before anything executes remotely.
+
+The digest's thresholds and its list of known-normal exceptions live in the scheduled
+job's own instructions, not in code. They are prose the model reads, so tuning them is
+an edit in Slack rather than a change here and a re-run.
+
+---
+
+## Security Model
+
+| Layer | What it prevents |
+| --- | --- |
+| A dedicated `hermes` account: hidden, non-admin, no password, cannot log in at the login window | No route to the owner's Keychain, files, Dropbox, 1Password, browser profiles or SMB mounts. A compromised agent is confined to its own home directory. |
+| Tool commands run in a Podman sandbox container, never on macOS | A mistaken or destructive command hits a disposable Linux container. Nothing the model runs can write to the Mac's filesystem. |
+| Outward access is forced-command SSH only: `restrict`, `from=` pinned to the Mac mini, and a root-owned `authorized_keys` | The key can run only named status commands, only from this one host, and the account it belongs to cannot edit its own authorization. No shell, no port forwarding, no agent forwarding. |
+| Fixed, argument-free `sudo` helpers on the target host instead of Docker group membership | Membership of the `docker` group is root-equivalent, so the read-only account is kept out of it. The helpers take no arguments, so there is nothing to inject. |
+| Secrets come from a 1Password service account with read-only access to a single vault, rendered at run time | A leaked token cannot reach the owner's other vaults. No secret is committed to this repo, and none is written into a file by hand. |
+| Slack access is allow-listed by member ID | Only named people can drive the agent, even inside a private workspace. |
+| The `computer_use` and `desktop_ui` toolsets are disabled | The agent cannot drive the Mac's screen, keyboard or UI. It has no session in which to do so anyway; disabling them makes that explicit rather than incidental. |
+
+The read-only side is deliberately not in this repo. The target-host account, its forced
+command and its allow-list are created by a `setup-hermes-ro.sh` script that lives in a
+separate private ops repository (`titan-manor-ops`). Adding a host is that script on the
+host, plus one line in `hermes_ssh_hosts`.
+
+---
+
+## Using This as a Starting Point
+
+### What is specific to this environment
+
+Each of these is a name or identifier you would replace; none of it is load-bearing
+structure.
+
+| What | Where it is set |
+| --- | --- |
+| Slack workspace, app name, home channel | the Slack app you create; `hermes_slack_home_channel` |
+| 1Password vault and item names | `hermes_op_vault`, `hermes_op_item` |
+| The inventory group the playbook targets (`macmini`) | `hermes-host.yml`, plus your inventory |
+| Target host aliases and their accounts | `hermes_ssh_hosts` |
+| Model and provider | `hermes_model_provider`, `hermes_model`, `hermes_local_model` |
+| GPU wired-memory limit, Podman VM size | `hermes_gpu_wired_limit_mb`, `hermes_podman_machine` |
+
+What does carry over unchanged is the shape: a hidden service account, LaunchDaemons
+instead of LaunchAgents, a container sandbox for tool commands, and forced-command SSH
+for anything outside the machine.
+
+### The build order that worked
+
+Running the tags in this order, and checking each stage before moving on, avoids most of
+the ways a first run can fail:
+
+1. `power,user,packages` — the account must exist before anything can run as it
+2. `ollama` — pulls a model, several GB, so it is worth doing by itself
+3. `podman` — brings up the VM
+4. `sandbox` — builds the container image inside that VM
+5. `agent,ssh` — the only stage needing the 1Password token; prints the public key to authorize
+6. Then the read-only account on **one** target host, and confirm `ssh <alias> <command>`
+   by hand from the Mac before the agent ever tries it
+7. Then the first scheduled job, once interactive use is known to work
+
+Do not dry-run the whole play with `--check`: the `hermes` user is not created in check
+mode, so every later task that runs as that user fails.
+
+### Lessons worth stealing
+
+- **A 14B local model at the 64k context this agent requires is too slow for tool use on
+  base Apple Silicon.** A tool-using reply took around 20 minutes on a base M2, against
+  roughly 10 seconds through a cloud API. Keeping the local model as a second provider
+  rather than the default was the practical answer.
+- **Use LaunchDaemons with `UserName`, not LaunchAgents.** A LaunchAgent only runs while
+  its user has a login session, and a service account never logs in. This is also why
+  the role does not use the vendor's own `gateway install`, which writes a LaunchAgent.
+- **Pin Podman's `TMPDIR`.** Podman puts its API socket under `$TMPDIR`, which is a
+  `/var/folders/...` path under launchd and unset under `sudo`, so the VM and the gateway
+  disagreed about where the socket was until it was fixed to an explicit path.
+- **Reload plists rather than restarting them.** `launchctl kickstart` and the launchd
+  module's `restarted` state reuse launchd's cached copy of the plist, so new environment
+  variables are silently ignored. Unload and load instead.
+
+---
+
 ## What It Sets Up
 
 | Tag | What it does |
