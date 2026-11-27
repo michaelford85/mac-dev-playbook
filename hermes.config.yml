@@ -15,6 +15,15 @@ hermes_pmset:
   autorestart: 1      # come back after a power loss
   womp: 1             # wake on LAN
 
+# --- Packages ---
+# Installed into the brew owner's Homebrew by the `packages` tag. Declared here
+# rather than inline in the role so drift.yml can read the same list: one source
+# of truth for what the agent host adds to Homebrew.
+hermes_brew_packages:
+  - ollama
+  - podman
+  - docker   # CLI only; talks to the Podman VM through DOCKER_HOST
+
 # --- Main model ---
 # Anthropic for chat and tool use: the base M2 needed ~20 minutes per tool-using
 # reply on the local 14B model at 64k context. Auxiliary tasks (compression,

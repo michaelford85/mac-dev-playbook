@@ -3,10 +3,7 @@
 # so the hermes account runs them without owning Homebrew.
 - name: Install agent stack formulae.
   community.general.homebrew:
-    name:
-      - ollama
-      - podman
-      - docker   # CLI only; talks to the Podman VM through DOCKER_HOST
+    name: "{{ hermes_brew_packages }}"
     state: present
   become: true
   become_user: "{{ hermes_brew_owner }}"

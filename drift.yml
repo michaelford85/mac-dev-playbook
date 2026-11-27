@@ -31,6 +31,15 @@
       ansible.builtin.include_vars: "{{ playbook_dir }}/config.yml"
       tags: ['always']
 
+    # The agent stack is declared by hermes-host.yml, not config.yml. Namespaced
+    # so the ~30 other hermes_* settings do not leak into this play.
+    - name: Include the Hermes host settings on the mini.
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/hermes.config.yml"
+        name: hermes_config
+      when: "'macmini' in group_names"
+      tags: ['always']
+
     - name: Assert the correct config profile is in place.
       ansible.builtin.assert:
         that:
@@ -215,6 +224,7 @@
         want_formulae: >-
           {{ (homebrew_installed_packages | default([]))
              + (homebrew_macmini_packages  | default([]) if 'macmini'  in group_names else [])
+             + (hermes_config.hermes_brew_packages | default([]) if 'macmini' in group_names else [])
              + (homebrew_macbook_packages  | default([]) if 'macbook'  in group_names else [])
              + (homebrew_work_mac_packages | default([]) if 'work_mac' in group_names else []) }}
         want_casks: >-
