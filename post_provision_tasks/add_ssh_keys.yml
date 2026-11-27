@@ -16,12 +16,18 @@
 
 # A missing session otherwise surfaces as an opaque lookup traceback, one per
 # host, halfway through the run.
+# check_mode: false because this is a read, and because without it `--check`
+# skips the command -- and a skipped command still registers rc: 0, so the
+# assert below would pass without a session ever having been verified. The
+# lookup would then fail instead, which is the traceback this task exists to
+# prevent.
 - name: Check for an authenticated 1Password session on the control node
   ansible.builtin.command:
     cmd: op whoami
   delegate_to: localhost
   run_once: true
   changed_when: false
+  check_mode: false
   failed_when: false
   register: op_session
 
