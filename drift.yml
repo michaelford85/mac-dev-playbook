@@ -233,7 +233,11 @@
              + (homebrew_macbook_cask_apps  | default([]) if 'macbook'  in group_names else [])
              + (homebrew_work_mac_cask_apps | default([]) if 'work_mac' in group_names else []) }}
         want_mas: >-
-          {{ mas_installed_apps | default([]) | map(attribute='id') | map('string') | list }}
+          {{ ((mas_installed_apps | default([]))
+              + (mas_macmini_apps  | default([]) if 'macmini'  in group_names else [])
+              + (mas_macbook_apps  | default([]) if 'macbook'  in group_names else [])
+              + (mas_work_mac_apps | default([]) if 'work_mac' in group_names else []))
+             | map(attribute='id') | map('string') | list }}
         unwant_formulae: "{{ homebrew_uninstalled_packages | default([]) }}"
         unwant_casks: "{{ homebrew_cask_uninstalled_apps | default([]) }}"
         unwant_mas: >-
