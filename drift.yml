@@ -26,6 +26,39 @@
     dotfiles_cache_dir: "{{ playbook_dir }}/drift-reports/.dotfiles-cache"
     dotfiles_staged_dir: "{{ playbook_dir }}/drift-reports/.staged/{{ inventory_hostname }}"
 
+    # Every per-host declared list this playbook folds into a want_* set, and
+    # which set it belongs to. Twice in one day a list was added to the config
+    # with no matching line below -- the hermes formulae, then mas_macbook_apps
+    # -- and drift quietly reported the contents as unmanaged. The guard in
+    # pre_tasks compares this registry against what the config actually
+    # defines, so the next omission stops the run instead of skewing a report.
+    # Scope is the config.yml naming pattern only; the hermes list arrives by a
+    # separate include and is folded in by name.
+    drift_folded_host_lists:
+      homebrew_macmini_packages: want_formulae
+      homebrew_macbook_packages: want_formulae
+      homebrew_work_mac_packages: want_formulae
+      homebrew_macmini_cask_apps: want_casks
+      homebrew_macbook_cask_apps: want_casks
+      homebrew_work_mac_cask_apps: want_casks
+      mas_macmini_apps: want_mas
+      mas_macbook_apps: want_mas
+      mas_work_mac_apps: want_mas
+
+    # Each inventory group could define a list under any of the three patterns.
+    # Intersecting the generated names with the ones that really exist keeps
+    # unrelated variables out -- mas_upgrade_all_apps matches the mas_*_apps
+    # regex but is not a group list, and no group is called "upgrade_all".
+    # Evaluated lazily, so the config include has already run by then.
+    drift_unfolded_lists: >-
+      {{ ((groups | list | map('regex_replace', '^(.*)$', 'homebrew_\1_packages') | list)
+          + (groups | list | map('regex_replace', '^(.*)$', 'homebrew_\1_cask_apps') | list)
+          + (groups | list | map('regex_replace', '^(.*)$', 'mas_\1_apps') | list))
+         | intersect(lookup('ansible.builtin.varnames',
+                            '^homebrew_.+_packages$', '^homebrew_.+_cask_apps$',
+                            '^mas_.+_apps$', wantlist=True))
+         | reject('in', drift_folded_host_lists) | sort }}
+
   pre_tasks:
     - name: Include playbook configuration.
       ansible.builtin.include_vars: "{{ playbook_dir }}/config.yml"
@@ -51,6 +84,25 @@
           Copy the matching config_<profile>.yml over config.yml before running.
         success_msg: >-
           Comparing {{ inventory_hostname }} against the '{{ config_profile }}' profile.
+        quiet: true
+      tags: ['always']
+
+    - name: Assert every per-host declared list is actually compared.
+      ansible.builtin.assert:
+        that: drift_unfolded_lists | length == 0
+        fail_msg: |-
+          The config defines per-host list(s) that drift.yml does not compare, so
+          whatever they declare would be reported as unmanaged drift:
+          {% for v in drift_unfolded_lists %}
+            {{ v }}  ->  fold into {{ 'want_casks' if v.endswith('_cask_apps')
+                                      else ('want_mas' if v.startswith('mas_')
+                                            else 'want_formulae') }}
+          {% endfor %}
+          Add each one to that set in "Build the declared package sets for this
+          host.", then list it in drift_folded_host_lists so this check passes.
+        success_msg: >-
+          All {{ drift_folded_host_lists | length }} known per-host declared lists
+          are folded into a want_* set.
         quiet: true
       tags: ['always']
 
