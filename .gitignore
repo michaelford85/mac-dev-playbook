@@ -1,6 +1,7 @@
 *.vagrant
 .DS_Store
 *.retry
+ansible_clean_output.txt
 roles/ansible-role-dock
 roles/elliotweiser.osx-command-line-tools
 roles/geerlingguy.dotfiles
