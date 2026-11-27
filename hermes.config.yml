@@ -86,8 +86,11 @@ hermes_container_volumes:
 
 # Short SSH aliases for the agent (written to ~hermes/.ssh/config).
 # Each target runs setup-hermes-ro.sh from titan-manor-ops.
+# Addresses come from the gitignored inventory, not from here: this file is
+# tracked and the repo is public. Define hermes_<alias>_host as a macmini
+# group var, e.g.  [macmini:vars]  hermes_infra01_host=<address>
 hermes_ssh_hosts:
-  - { alias: infra01, hostname: 10.0.30.116, user: hermes-ro }
+  - { alias: infra01, hostname: "{{ hermes_infra01_host }}", user: hermes-ro }
 
 # --- Hermes install ---
 hermes_install_url: "https://hermes-agent.nousresearch.com/install.sh"

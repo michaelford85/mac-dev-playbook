@@ -149,7 +149,7 @@ an edit in Slack rather than a change here and a re-run.
 The read-only side is deliberately not in this repo. The target-host account, its forced
 command and its allow-list are created by a `setup-hermes-ro.sh` script that lives in a
 separate private ops repository (`titan-manor-ops`). Adding a host is that script on the
-host, plus one line in `hermes_ssh_hosts`.
+host, its address in the gitignored `inventory`, and one line in `hermes_ssh_hosts`.
 
 ---
 
@@ -165,7 +165,7 @@ structure.
 | Slack workspace, app name, home channel | the Slack app you create; `hermes_slack_home_channel` |
 | 1Password vault and item names | `hermes_op_vault`, `hermes_op_item` |
 | The inventory group the playbook targets (`macmini`) | `hermes-host.yml`, plus your inventory |
-| Target host aliases and their accounts | `hermes_ssh_hosts` |
+| Target host aliases and their accounts | `hermes_ssh_hosts`; addresses as `hermes_<alias>_host` in `inventory` |
 | Model and provider | `hermes_model_provider`, `hermes_model`, `hermes_local_model` |
 | GPU wired-memory limit, Podman VM size | `hermes_gpu_wired_limit_mb`, `hermes_podman_machine` |
 
@@ -252,8 +252,10 @@ can only run a fixed list of status commands:
 ssh infra01 containers    # also: uptime disk memory container-stats failed-units help
 ```
 
-Adding a host is two steps: run `setup-hermes-ro.sh` on it, then add a line to
-`hermes_ssh_hosts`. The first connection must record the host key from the Mac (the
+Adding a host is three steps: run `setup-hermes-ro.sh` on it, put its address in the
+gitignored `inventory` as a `macmini` group var (`hermes_<alias>_host`), then add a line
+to `hermes_ssh_hosts` referencing that variable. Addresses stay out of this repo because
+it is public. The first connection must record the host key from the Mac (the
 aliases use `StrictHostKeyChecking yes`, so the sandbox never accepts a new key on its own):
 
 ```bash
