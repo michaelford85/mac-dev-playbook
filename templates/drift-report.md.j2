@@ -268,6 +268,11 @@ These are real files rather than symlinks, so their contents can differ from
 - Homebrew aliases show under their canonical name, so a config entry can read as
   "missing" when the package is present under a different token
   (`pkg-config` → `pkgconf` is the live example in this repo).
+- Tap-qualified tokens are matched on the short name, so declaring
+  `vedatkilic/tap/budsy` matches an installed `budsy` and vice versa. Names above are
+  printed in the fullest spelling known — the declared one for the two "declared"
+  lists, brew's own for the "installed but not declared" ones. A package declared
+  twice under the same short name (bare and tap-qualified) collapses to one entry.
 - `mas list` only sees apps the Mac App Store installed for the signed-in account.
 - Producing the diff above copies the Mac's real dotfiles to the control node under
   `drift-reports/.staged/<host>/`, alongside a shallow clone of the dotfiles repo in

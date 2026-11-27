@@ -239,6 +239,25 @@
         unwant_mas: >-
           {{ mas_uninstalled_apps | default([]) | map(attribute='id') | map('string') | list }}
 
+    # Taps cut both ways. The config may declare a tap-qualified token
+    # (vedatkilic/tap/budsy) where brew reports the bare one (budsy), and
+    # `brew leaves` does the reverse for third-party formulae (packer is
+    # declared bare, reported as hashicorp/tap/packer). Comparing the two
+    # verbatim made such a package read as missing *and* unmanaged at once.
+    # Everything is therefore matched on the short name -- the part after the
+    # last `/` -- while these maps keep the declared spelling so the report can
+    # still print the fully qualified token wherever one is known.
+    - name: Index the declared sets by short name.
+      ansible.builtin.set_fact:
+        want_formulae_by_shortname: >-
+          {{ dict((want_formulae | map('regex_replace', '^.*/', '') | list) | zip(want_formulae)) }}
+        want_casks_by_shortname: >-
+          {{ dict((want_casks | map('regex_replace', '^.*/', '') | list) | zip(want_casks)) }}
+        unwant_formulae_by_shortname: >-
+          {{ dict((unwant_formulae | map('regex_replace', '^.*/', '') | list) | zip(unwant_formulae)) }}
+        unwant_casks_by_shortname: >-
+          {{ dict((unwant_casks | map('regex_replace', '^.*/', '') | list) | zip(unwant_casks)) }}
+
     - name: Parse what is actually installed.
       ansible.builtin.set_fact:
         have_formulae: "{{ brew_formulae.stdout_lines | map('trim') | select | list }}"
@@ -251,6 +270,17 @@
                   | zip((brew_leaves.stdout_lines | map('trim') | select
                          | map('regex_replace', '^.*/', '') | list))) }}
         have_casks: "{{ brew_casks.stdout_lines | map('trim') | select | list }}"
+        # Short-name views of the same two lists, for matching against the
+        # declared sets. The cask map is keyed short -> as reported, so an
+        # unmanaged cask is still printed the way brew spells it.
+        have_formulae_by_shortname: >-
+          {{ dict((brew_formulae.stdout_lines | map('trim') | select
+                   | map('regex_replace', '^.*/', '') | list)
+                  | zip((brew_formulae.stdout_lines | map('trim') | select | list))) }}
+        have_casks_by_shortname: >-
+          {{ dict((brew_casks.stdout_lines | map('trim') | select
+                   | map('regex_replace', '^.*/', '') | list)
+                  | zip((brew_casks.stdout_lines | map('trim') | select | list))) }}
         have_mas: >-
           {{ mas_raw.stdout_lines | select('match', '\s*\d+\s')
              | map('regex_replace', '^\s*(\d+)\s.*$', '\1') | list }}
@@ -260,16 +290,32 @@
     # installed formula, but "unmanaged" only against on-request ones.
     - name: Compute drift.
       ansible.builtin.set_fact:
-        formulae_missing: "{{ want_formulae | difference(have_formulae) | sort }}"
+        formulae_missing: >-
+          {{ want_formulae_by_shortname | dict2items
+             | rejectattr('key', 'in', have_formulae_by_shortname)
+             | map(attribute='value') | sort }}
         formulae_unmanaged: >-
           {{ leaves_by_shortname | dict2items
-             | rejectattr('value', 'in', want_formulae)
-             | rejectattr('value', 'in', unwant_formulae)
+             | rejectattr('value', 'in', want_formulae_by_shortname)
+             | rejectattr('value', 'in', unwant_formulae_by_shortname)
              | map(attribute='key') | sort }}
-        formulae_lingering: "{{ unwant_formulae | intersect(have_formulae) | sort }}"
-        casks_missing: "{{ want_casks | difference(have_casks) | sort }}"
-        casks_unmanaged: "{{ have_casks | difference(want_casks) | difference(unwant_casks) | sort }}"
-        casks_lingering: "{{ unwant_casks | intersect(have_casks) | sort }}"
+        formulae_lingering: >-
+          {{ unwant_formulae_by_shortname | dict2items
+             | selectattr('key', 'in', have_formulae_by_shortname)
+             | map(attribute='value') | sort }}
+        casks_missing: >-
+          {{ want_casks_by_shortname | dict2items
+             | rejectattr('key', 'in', have_casks_by_shortname)
+             | map(attribute='value') | sort }}
+        casks_unmanaged: >-
+          {{ have_casks_by_shortname | dict2items
+             | rejectattr('key', 'in', want_casks_by_shortname)
+             | rejectattr('key', 'in', unwant_casks_by_shortname)
+             | map(attribute='value') | sort }}
+        casks_lingering: >-
+          {{ unwant_casks_by_shortname | dict2items
+             | selectattr('key', 'in', have_casks_by_shortname)
+             | map(attribute='value') | sort }}
         mas_missing: "{{ want_mas | difference(have_mas) | sort }}"
         mas_unmanaged: "{{ have_mas | difference(want_mas) | difference(unwant_mas) | sort }}"
         mas_lingering: "{{ unwant_mas | intersect(have_mas) | sort }}"
