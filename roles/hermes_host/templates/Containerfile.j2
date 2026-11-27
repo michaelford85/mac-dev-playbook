@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# Hermes tool sandbox: base image plus the tools the agent needs for homelab checks.
+FROM {{ hermes_sandbox_base_image }}
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends {{ hermes_sandbox_packages | join(' ') }} \
+ && rm -rf /var/lib/apt/lists/*

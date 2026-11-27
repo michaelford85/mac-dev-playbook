@@ -65,7 +65,20 @@ hermes_podman_machine: { cpus: 2, memory_mb: 3072, disk_gb: 40 }
 # sudo. Pin it so the socket path is the same everywhere.
 hermes_podman_tmpdir: "{{ hermes_home }}/.cache/podman-tmp"
 hermes_podman_socket_path: "{{ hermes_podman_tmpdir }}/podman/podman-machine-default-api.sock"
-hermes_container: { image: "python:3.11-slim", cpu: 2, memory_mb: 2048, disk_mb: 20480 }
+# Sandbox image: python:3.11-slim plus an SSH client, built inside the hermes
+# Podman VM. The agent's ~/.ssh is mounted read-only so it can reach the
+# read-only status accounts (hermes-ro) on homelab hosts.
+hermes_sandbox_base_image: "docker.io/library/python:3.11-slim"
+hermes_sandbox_image: "localhost/hermes-sandbox:latest"
+hermes_sandbox_packages: [openssh-client, curl, jq]
+hermes_container: { image: "{{ hermes_sandbox_image }}", cpu: 2, memory_mb: 2048, disk_mb: 20480 }
+hermes_container_volumes:
+  - "{{ hermes_home }}/.ssh:/root/.ssh:ro"
+
+# Short SSH aliases for the agent (written to ~hermes/.ssh/config).
+# Each target runs setup-hermes-ro.sh from titan-manor-ops.
+hermes_ssh_hosts:
+  - { alias: infra01, hostname: 10.0.30.116, user: hermes-ro }
 
 # --- Hermes install ---
 hermes_install_url: "https://hermes-agent.nousresearch.com/install.sh"

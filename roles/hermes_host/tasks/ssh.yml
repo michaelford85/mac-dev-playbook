@@ -22,3 +22,23 @@
 - name: Show the public key to authorize (read-only) on infra01 and the NUC.
   ansible.builtin.debug:
     msg: "{{ hermes_ssh_key.public_key }}"
+
+- name: Write SSH aliases for read-only homelab access.
+  ansible.builtin.copy:
+    dest: "{{ hermes_home }}/.ssh/config"
+    content: |
+      # Managed by Ansible (hermes_host role). Edit hermes_ssh_hosts in hermes.config.yml.
+      {% for h in hermes_ssh_hosts %}
+      Host {{ h.alias }}
+        HostName {{ h.hostname }}
+        User {{ h.user }}
+        IdentityFile ~/.ssh/id_ed25519
+        IdentitiesOnly yes
+        StrictHostKeyChecking yes
+        BatchMode yes
+
+      {% endfor %}
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0600"
+  become: true

@@ -22,6 +22,7 @@ nothing in `main.yml` to unpick.
 | `packages` | `ollama`, `podman` and the `docker` CLI, installed into my Homebrew (the binaries are world-executable, so `hermes` runs them without owning Homebrew) |
 | `ollama` | Ollama as a LaunchDaemon running as `hermes`, bound to localhost only, one model loaded at a time with a 5-minute keep-alive. Pulls the local model and creates a 64k-context alias of it |
 | `podman` | A Podman VM for `hermes`, started at boot by a LaunchDaemon. This is the sandbox for the agent's tool commands |
+| `sandbox` | Builds `localhost/hermes-sandbox` in the Podman VM: `python:3.11-slim` plus `openssh-client`, `curl` and `jq`. Rebuilt only when its Containerfile changes |
 | `agent` | Installs Hermes as `hermes`, renders `~/.hermes/config.yaml` and `~/.hermes/.env` (secrets from 1Password), and runs the gateway as a LaunchDaemon |
 | `ssh` | Generates an ed25519 key for `hermes` and prints the public key, for read-only homelab access |
 
@@ -44,6 +45,25 @@ vision) to the main model, so nothing needs Nous Portal.
 
 To go back to the local model, set `hermes_model_provider: custom` and re-run the
 `agent` tag.
+
+### Reaching homelab hosts
+
+The agent's `~/.ssh` is mounted read-only into the sandbox at `/root/.ssh`, and
+`~/.ssh/config` defines short aliases from `hermes_ssh_hosts`. Each target host runs
+`setup-hermes-ro.sh` (in `titan-manor-ops`), which creates a `hermes-ro` account whose key
+can only run a fixed list of status commands:
+
+```bash
+ssh infra01 containers    # also: uptime disk memory container-stats failed-units help
+```
+
+Adding a host is two steps: run `setup-hermes-ro.sh` on it, then add a line to
+`hermes_ssh_hosts`. The first connection must record the host key from the Mac (the
+aliases use `StrictHostKeyChecking yes`, so the sandbox never accepts a new key on its own):
+
+```bash
+sudo -u hermes -H ssh -o StrictHostKeyChecking=accept-new hermes-ro@<host> help
+```
 
 ---
 

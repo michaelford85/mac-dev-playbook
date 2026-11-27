@@ -29,6 +29,10 @@ terminal:
   container_memory: {{ hermes_container.memory_mb }}
   container_disk: {{ hermes_container.disk_mb }}
   container_persistent: true
+  docker_volumes:
+{% for v in hermes_container_volumes %}
+    - "{{ v }}"
+{% endfor %}
 {% endif %}
 
 platforms:

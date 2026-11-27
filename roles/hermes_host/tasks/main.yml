@@ -20,6 +20,11 @@
   when: hermes_terminal_backend == 'docker'
   tags: ['hermes', 'podman']
 
+- name: Sandbox image for tool commands.
+  ansible.builtin.import_tasks: sandbox.yml
+  when: hermes_terminal_backend == 'docker'
+  tags: ['hermes', 'podman', 'sandbox']
+
 - name: Hermes Agent and gateway.
   ansible.builtin.import_tasks: hermes.yml
   tags: ['hermes', 'agent']

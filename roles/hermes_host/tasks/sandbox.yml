@@ -1,0 +1,40 @@
+---
+- name: Create sandbox build directory.
+  ansible.builtin.file:
+    path: "{{ hermes_home }}/.hermes-sandbox"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0700"
+  become: true
+
+- name: Write sandbox Containerfile.
+  ansible.builtin.template:
+    src: Containerfile.j2
+    dest: "{{ hermes_home }}/.hermes-sandbox/Containerfile"
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0600"
+  become: true
+  register: hermes_containerfile
+
+- name: Check whether the sandbox image exists.
+  ansible.builtin.command: "/opt/homebrew/bin/podman image exists {{ hermes_sandbox_image }}"
+  register: hermes_sandbox_exists
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Build the sandbox image in the hermes Podman VM.
+  ansible.builtin.command: >-
+    /opt/homebrew/bin/podman build --pull=newer
+    -t {{ hermes_sandbox_image }}
+    {{ hermes_home }}/.hermes-sandbox
+  args:
+    chdir: "{{ hermes_home }}"
+  when: hermes_containerfile is changed or hermes_sandbox_exists.rc != 0
+  become: true
+  become_user: "{{ hermes_user }}"
+  notify: Restart hermes gateway
