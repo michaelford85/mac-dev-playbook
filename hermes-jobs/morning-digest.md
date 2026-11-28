@@ -64,6 +64,7 @@ Known-normal, do not report:
 • rclone-media-backup showing "Exited (0)": it is a scheduled job. Exited with a non-zero code IS a problem.
 • Containers with no health status: "Up" with no health status is fine.
 • code-server declared in image-drift but absent from its running list: it is dormant by design.
+• portainer in the image-drift running list with no compose project declaring it: expected, it is not managed by one of the compose projects image-drift scans.
 • rclone-media-backup absent from the image-drift running list between nightly runs: it is a scheduled job, and that list shows no container state, so absence from it is not a failure. Judge its exit code from containers instead.
 
 How to read the storage commands:
