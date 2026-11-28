@@ -12,15 +12,24 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job:** **not yet updated.** The prompt block below adds `monitor-inventory`
-  and the three monitor checks that go with it; the live job still runs the previous,
-  fifteen-command block, which this file carried from commit `994a980` through
-  `e781ff4`. Replacing a prompt means pasting it to Alfred — Ansible does not own
-  `jobs.json` — so until that paste happens and is verified, this file is ahead of the
-  host. The fifteen-command block *was* verified live on 2026-11-28 by counting terms
-  in `cron/jobs.json`: `lvm` once, `disk-usage` three times (both appear only in that
-  version) and `image-drift` eight times, seven from this prompt plus one from
-  `release-watch`.
+- **Live job:** **in sync, apart from quote characters.** Pasted to Alfred and
+  verified on 2026-11-28 by reading the whole of `cron/jobs.json` back from the mini
+  and comparing this job's `prompt` field against the block below. Every word, line
+  and bullet matches; all sixteen command lines are present and the old `N/N`
+  all-clear format is gone. The one difference is that the live copy has **curly
+  quotes**: 4 apostrophes as `U+2019`, and 5 pairs of double quotes as `U+201C`/
+  `U+201D`. Something between the clipboard and Slack's stored message converted
+  them — the pasted text had none, and Alfred said he stored it as given rather than
+  normalising it, which is what he did to the Slack artifacts in `release-watch`.
+  So **compare these two texts with curly quotes folded to ASCII and the trailing
+  newline ignored**; on that basis they are equal, sha256 `04e261fc840e0bee…`, live
+  5239 bytes against 5212 tracked, and the 27-byte difference is exactly the 14
+  converted characters at +2 bytes each less the missing final newline. The quotes
+  are cosmetic — one of them, the closer of `“Exited (0)“`, even came out as an
+  opening quote — and nothing in the prompt depends on their shape. Re-paste only if
+  you want the bytes to match too, and expect the same conversion unless macOS smart
+  quotes are off.
+- **Job ID:** `c9f482d726cc`, read from the live `cron/jobs.json`.
 - **Schedule:** `30 7 * * *`, `America/Chicago`
 - **Delivery:** the home channel (`hermes_slack_home_channel` in `hermes.config.yml`)
 - **Toolsets:** `terminal` only

@@ -12,10 +12,14 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job:** the live prompt carries the step 2 list below verbatim, verified on
-  the Mac mini on 2026-11-28 by grepping `jobs.json` for the phrase, which returned
-  exactly one line and no Pi-hole. The rest of the prompt has still not been compared
-  line by line, although the `image-drift` count in `jobs.json` reconciles with it.
+- **Live job:** **in sync**, compared in full rather than by grep. On 2026-11-28 the
+  whole of `cron/jobs.json` was read back from the mini and this job's `prompt`
+  field compared character by character against the block below: equal, 1603 bytes.
+  The earlier grep check — the step 2 phrase, which returned one line and no Pi-hole
+  — was passing while the block below was *wrong*, because it carried a creation
+  wrapper that Alfred had stripped and `-` bullets he had rewritten. A grep for a
+  phrase that appears in both texts cannot tell you the texts are the same; only
+  reading the stored prompt back can. Do that.
 - **Job ID:** `73405f89aa44`, confirmed: it appears in the job's own Slack header
   on the first run, `Cronjob Response: release-watch (job_id: 73405f89aa44)`.
 - **Schedule:** `45 7 * * 1` (Mondays), `America/Chicago`. Confirmed in the live
@@ -44,15 +48,14 @@ commit.
 
 ## The prompt
 
-Verbatim as sent. The first paragraph is the request that created the job; the job's
-own instructions start at *Job instructions:*. When re-pasting into an existing job,
-paste from there.
+This block is the prompt **as stored**, read back from `cron/jobs.json` on
+2026-11-28 — not the message that created the job. Those are not the same text, and
+the difference is Alfred's: he strips the creation wrapper (`Create a scheduled job
+named ...` / `Job instructions:`) and rewrites the Format bullets from `-` to `•`
+before storing what is left. Compare against this block, and paste this block when
+re-pasting into the existing job. It is stored with no trailing newline.
 
 ```text
-Create a scheduled job named "release-watch" that runs every Monday at 7:45 AM America/Chicago and delivers to #oracle. Confirm the job_id and next run time in Central time when you're done.
-
-Job instructions:
-
 You are producing the Titan Manor weekly release watch.
 
 1. Find what's running on infra01 with `ssh infra01 image-drift` and `ssh infra01 containers` (the only commands to use; don't try others). Note each image and its tag. Some are pinned (e.g. jellyfin/jellyfin:12.4, jacobalberty/unifi:v10.0, louislam/uptime-kuma:2, ghcr.io/tronbyt/server:2); others use :latest.
@@ -61,11 +64,11 @@ You are producing the Titan Manor weekly release watch.
 4. Use your memory to keep the latest version you've already reported for each project. Only report releases newer than that, then update your memory. On the first run, record current versions and report only what was released in the last 7 days.
 5. For pinned images, say whether the new release fits the pinned tag (arrives on the next pull) or needs a tag bump in the compose file. For :latest images, say it arrives on the next recreate.
 6. Flag breaking changes, required migrations, security fixes and config changes, one line each, with a link to the release notes. Don't guess at contents you couldn't read; say so instead.
-
 Format:
-- If nothing new: one line, "Release watch: nothing new this week."
-- Otherwise: a one-line headline with the count, then one bullet per project: name, old -> new, why it matters (breaking / security / notable), link.
-- No preamble or sign-off.
+
+• If nothing new: one line, "Release watch: nothing new this week."
+• Otherwise: a one-line headline with the count, then one bullet per project: name, old -> new, why it matters (breaking / security / notable), link.
+• No preamble or sign-off.
 ```
 
 ## State lives in Alfred's memory, not in a file here
