@@ -44,7 +44,7 @@ Docker storage:
 • ssh infra01 docker-df         (Docker's own accounting: images, containers, volumes, build cache)
 • ssh infra01 docker-home-usage (size of each compose project's bind-mounted data)
 • ssh infra01 container-logs    (SIZE of each container's json log file, by container ID -- sizes, not log contents)
-• ssh infra01 image-drift       (per compose project, the image its compose file declares, and whether it is running)
+• ssh infra01 image-drift       (two lists and no verdict: the image each compose project declares, then the name and image of each running container)
 
 Report problems only:
 
@@ -55,6 +55,7 @@ Report problems only:
 • Inode use at or above 85% (disk-usage reports inodes separately from space).
 • Load average above 4, or available memory under 10%.
 • Reclaimable space worth flagging: a journal over 1G, an apt cache over 500M, or a single container log over 100M. Say what a human should run; you have no cleanup commands.
+• A declared image with nothing running it, or a running container that no compose project declares (compare the two lists image-drift prints), except the known-normal cases below.
 • Any command that fails or is denied (that means the digest itself is broken).
 
 Known-normal, do not report:
@@ -62,12 +63,13 @@ Known-normal, do not report:
 • pihole restarting each morning (daily gravity update), so a Pi-hole uptime of a few hours is expected.
 • rclone-media-backup showing "Exited (0)": it is a scheduled job. Exited with a non-zero code IS a problem.
 • Containers with no health status: "Up" with no health status is fine.
-• code-server in image-drift with no running container: it is dormant by design.
-• rclone-media-backup showing "Exited (0)" in image-drift between nightly runs, the same as in containers.
+• code-server declared in image-drift but absent from its running list: it is dormant by design.
+• rclone-media-backup absent from the image-drift running list between nightly runs: it is a scheduled job, and that list shows no container state, so absence from it is not a failure. Judge its exit code from containers instead.
 
 How to read the storage commands:
 
 • Docker on infra01 uses the containerd image store, so image bytes are under /var/lib/containerd, not /var/lib/docker. disk-usage will not attribute them to Docker -- use docker-df for image sizes.
+• image-drift does no comparing for you, and you must match the two lists by IMAGE, not by name: a container is often named differently from the compose project that declares it, so matching names invents drift that is not there.
 • container-logs gives sizes only. It cannot show you why a container failed.
 • You have no cleanup commands and must never attempt one. When space needs reclaiming, name the command for a human to run.
 

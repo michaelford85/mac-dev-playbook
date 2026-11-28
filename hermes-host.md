@@ -282,7 +282,7 @@ ssh infra01 apt-cache-usage
 ssh infra01 docker-df           # images, containers, volumes, build cache
 ssh infra01 docker-home-usage   # the compose bind-mounts, not Docker's own storage
 ssh infra01 container-logs      # json log file SIZES by container ID, not contents
-ssh infra01 image-drift         # the image each compose project declares, and whether it runs
+ssh infra01 image-drift         # two lists: declared image per project, then running name and image
 ```
 
 `help` is the authoritative list and this block is only a copy of it, so check `help`
