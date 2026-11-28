@@ -273,6 +273,8 @@ ssh infra01 help                # prints the allow-list itself
 
 # health and load
 ssh infra01 monitors            # Uptime Kuma: every monitor and its status
+ssh infra01 monitor-events      # Kuma status changes, last 7 days, newest first
+ssh infra01 monitor-inventory   # every Kuma monitor, including paused and group monitors
 ssh infra01 containers          # name, state, health
 ssh infra01 container-stats     # per-container CPU and memory
 ssh infra01 failed-units        # failed systemd services
@@ -293,10 +295,24 @@ ssh infra01 container-logs      # json log file SIZES by container ID, not conte
 ssh infra01 image-drift         # two lists: declared image per project, then running name and image
 ```
 
+`monitor-events` and `monitor-inventory` read Uptime Kuma's SQLite database directly,
+read-only, through the container's own `sqlite3` — so they see history that `monitors`
+cannot, and they fail with one explicit line when the `uptime-kuma` container is down
+rather than returning an empty list that would read as "nothing wrong". Neither selects
+a credential, notification or URL column, so a monitor's target address and its
+notification webhooks never leave the host. `monitor-events` gives at most 200 changes
+from the last 7 days, newest first, times in `America/Chicago`, each message truncated
+to 120 characters; `monitor-inventory` gives type, `ACTIVE`/`PAUSED` and last heartbeat
+(or `never`) for every monitor, which is how you find a monitor someone paused and
+forgot.
+
 `help` is the authoritative list and this block is only a copy of it, so check `help`
 rather than this page after the script changes on a host. Note also that the agent
 knows only the commands its job prompt names, which is a separate list again and a
-different one per job: `morning-digest` names all fifteen, `release-watch` names two.
+different one per job: of the seventeen here, `morning-digest` names fifteen and
+`release-watch` names two. Neither names the two Kuma-database commands: both prompts
+are closed-world ("they are the only ones available"), so adding a command to the host
+changes nothing for a job until that job's prompt names it.
 See [`hermes-jobs/`](hermes-jobs/).
 
 Adding a host is three steps: run `setup-hermes-ro.sh` on it, put its address in the

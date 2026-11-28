@@ -21,7 +21,7 @@ commit.
 - **Schedule:** `30 7 * * *`, `America/Chicago`
 - **Delivery:** the home channel (`hermes_slack_home_channel` in `hermes.config.yml`)
 - **Toolsets:** `terminal` only
-- **Commands available:** the 15 in the `hermes-ro` allow-list, which is created by
+- **Commands available:** 15 of the 17 in the `hermes-ro` allow-list, which is created by
   `setup-hermes-ro.sh` in the private `titan-manor-ops` repository, not here. Confirm
   the live list with `ssh infra01 help`; the prompt below must not name a command that
   `help` does not list, because the job treats a denied command as a broken digest.
