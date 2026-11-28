@@ -51,7 +51,7 @@ flowchart LR
     docker["Docker containers<br/>Jellyfin, Pi-hole, Uptime Kuma, ..."]
   end
 
-  you <--> alfred
+  alfred <--> you
   gateway -- "outbound WebSocket" --> alfred
   gateway -- "prompts + tool calls" --> anthropic
   gateway -.-> ollama
