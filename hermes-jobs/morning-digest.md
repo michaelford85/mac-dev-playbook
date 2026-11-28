@@ -25,9 +25,12 @@ commit.
 - **Delivery:** the home channel (`hermes_slack_home_channel` in `hermes.config.yml`)
 - **Toolsets:** `terminal` only
 - **Commands available:** 16 of the 17 in the `hermes-ro` allow-list, which is created by
-  `setup-hermes-ro.sh` in the private `titan-manor-ops` repository, not here. Confirm
-  the live list with `ssh infra01 help`; the prompt below must not name a command that
-  `help` does not list, because the job treats a denied command as a broken digest.
+  `setup-hermes-ro.sh` in the private `titan-manor-ops` repository, not here. All
+  sixteen were confirmed against live `help` on 2026-11-28, as sets rather than by
+  eye: the only name `help` returns that the prompt leaves out is `monitor-events`.
+  Re-confirm with `ssh infra01 help` after the script changes on a host; the prompt
+  below must not name a command that `help` does not list, because the job treats a
+  denied command as a broken digest.
 
 ## The prompt
 

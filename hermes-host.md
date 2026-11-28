@@ -307,7 +307,9 @@ to 120 characters; `monitor-inventory` gives type, `ACTIVE`/`PAUSED` and last he
 forgot.
 
 `help` is the authoritative list and this block is only a copy of it, so check `help`
-rather than this page after the script changes on a host. Note also that the agent
+rather than this page after the script changes on a host. This copy was last checked
+against live `help` on 2026-11-28, and matched it exactly: the same seventeen names,
+compared as sets. Note also that the agent
 knows only the commands its job prompt names, which is a separate list again and a
 different one per job: of the seventeen here, `morning-digest` names fifteen and
 `release-watch` names two. Neither names the two Kuma-database commands: both prompts
