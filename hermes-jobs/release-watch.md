@@ -5,13 +5,17 @@ That file is **not** managed by this playbook — the `hermes_host` role writes 
 `~hermes/.hermes/config.yaml` and `~hermes/.hermes/.env`, so an `--tags agent` run
 does not overwrite, reset or remove a job. The gateway owns `jobs.json` and rewrites
 it after every run, which is also why it should not be edited by hand underneath a
-running gateway: change the job through Hermes (in Slack, or `hermes cron` as the
-`hermes` user) and paste the text below.
+running gateway: to change a job, edit it through Hermes (in Slack, or `hermes cron`
+as the `hermes` user) and paste the text below.
 
 This file is the tracked source of truth for the prompt, because the live copy is
 not under version control. If you change the job, change this file in the same
 commit.
 
+- **Live job:** present in `cron/jobs.json` with the schedule and toolsets below,
+  read on 2026-11-28. Its prompt text has not been compared line by line; the one
+  `image-drift` mention counted in `jobs.json` beyond `morning-digest`'s seven is
+  consistent with step 1 of the prompt below, which is corroboration rather than proof.
 - **Job ID:** `73405f89aa44`, as reported by Hermes when the job was created.
 - **Schedule:** `45 7 * * 1` (Mondays), `America/Chicago`. Confirmed in the live
   `jobs.json`, along with `enabled: true` and a next run of Monday 07:45 at `-06:00`,
