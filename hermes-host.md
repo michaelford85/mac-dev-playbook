@@ -36,7 +36,7 @@ flowchart LR
   subgraph mini["Mac mini, always on"]
     subgraph hermesuser["hermes user: hidden, non-admin, no login"]
       gateway["Hermes gateway<br/>LaunchDaemon"]
-      cron["Scheduler<br/>morning-digest 07:30 CT"]
+      cron["Scheduler<br/>morning-digest 07:30 CT<br/>release-watch Mon 07:45 CT"]
       ollama["Ollama<br/>optional local model, localhost only"]
       sshkey[("~/.ssh<br/>agent key + host aliases")]
       subgraph vm["Podman VM"]
@@ -137,8 +137,16 @@ Those instructions also carry the list of commands the agent may run, introduced
 until the prompt names it. Hermes keeps its jobs in `~hermes/.hermes/cron/jobs.json`,
 which this playbook does not manage: the role writes only `config.yaml` and `.env`, so
 an `--tags agent` run leaves scheduled jobs alone. Because that file is unversioned,
-the prompt is tracked here as well, in
-[`hermes-jobs/morning-digest.md`](hermes-jobs/morning-digest.md) — change both together.
+each job's prompt is tracked here as well, and the two copies should change together:
+
+| Job | Schedule (Central) | Tracked prompt |
+| --- | --- | --- |
+| `morning-digest` | daily, 07:30 | [`hermes-jobs/morning-digest.md`](hermes-jobs/morning-digest.md) |
+| `release-watch` | Mondays, 07:45 | [`hermes-jobs/release-watch.md`](hermes-jobs/release-watch.md) |
+
+`release-watch` also keeps state of its own — the last version it reported for each
+project — in Hermes's memory rather than in any file, so a rebuilt host re-baselines
+on its first run.
 
 ---
 
@@ -287,8 +295,9 @@ ssh infra01 image-drift         # two lists: declared image per project, then ru
 
 `help` is the authoritative list and this block is only a copy of it, so check `help`
 rather than this page after the script changes on a host. Note also that the agent
-knows only the commands its job prompt names, which is a separate list again: see
-[`hermes-jobs/morning-digest.md`](hermes-jobs/morning-digest.md).
+knows only the commands its job prompt names, which is a separate list again and a
+different one per job: `morning-digest` names all fifteen, `release-watch` names two.
+See [`hermes-jobs/`](hermes-jobs/).
 
 Adding a host is three steps: run `setup-hermes-ro.sh` on it, put its address in the
 gitignored `inventory` as a `macmini` group var (`hermes_<alias>_host`), then add a line
