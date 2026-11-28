@@ -170,7 +170,7 @@ structure.
 
 | What | Where it is set |
 | --- | --- |
-| Slack workspace, app name, home channel | the Slack app you create; `hermes_slack_home_channel` |
+| Slack workspace, app name, home channel | the Slack app you create; `hermes_slack_home_channel`, with its IDs as `hermes_slack_*` in `inventory` |
 | 1Password vault and item names | `hermes_op_vault`, `hermes_op_item` |
 | The inventory group the playbook targets (`macmini`) | `hermes-host.yml`, plus your inventory |
 | Target host aliases and their accounts | `hermes_ssh_hosts`; addresses as `hermes_<alias>_host` in `inventory` |
@@ -236,7 +236,11 @@ also why the role does not use `hermes gateway install`, which writes a LaunchAg
 Settings live in `hermes.config.yml`. **`~/.hermes/config.yaml` on the mini is fully
 managed by Ansible**: anything changed with `hermes model`, `hermes setup` or a slash
 command is overwritten on the next run. When Hermes writes a setting worth keeping (the
-Slack home channel, for example), move it into `hermes.config.yml` and the template.
+Slack home channel, for example), move it into `hermes.config.yml` and the template. If
+the value identifies a person, a workspace or a host, keep the value itself in the
+gitignored `inventory` as a `macmini` group var and reference it from
+`hermes.config.yml`, the way the home channel IDs and `hermes_infra01_host` do: this
+repo is public.
 
 ### Models
 
