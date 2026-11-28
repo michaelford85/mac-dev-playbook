@@ -12,8 +12,10 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Job ID:** `73405f89aa44`
-- **Schedule:** `45 7 * * 1` (Mondays), `America/Chicago`
+- **Job ID:** `73405f89aa44`, as reported by Hermes when the job was created.
+- **Schedule:** `45 7 * * 1` (Mondays), `America/Chicago`. Confirmed in the live
+  `jobs.json`, along with `enabled: true` and a next run of Monday 07:45 at `-06:00`,
+  so the Central timezone took rather than being recorded as UTC.
 - **Delivery:** the home channel, `#oracle` — its ID is `hermes_slack_chat_id`, a
   `macmini` group var in the gitignored `inventory`, reached through
   `hermes_slack_home_channel` in `hermes.config.yml`. The ID itself is deliberately
@@ -23,12 +25,15 @@ commit.
   this job does is web search and page extraction against public release sources; it
   reaches no host other than `infra01`, and it reads nothing from `infra01` beyond
   those two commands.
-- **Toolsets:** needs more than `terminal`. `morning-digest` runs with
-  `enabled_toolsets: ["terminal"]`, which would be enough for the two SSH commands
-  and nothing else. This job cannot work on `terminal` alone: steps 3 and 4 depend on
-  web search, page extraction and memory. If it reports "nothing new this week" every
-  week while releases are obviously shipping, check the job's `enabled_toolsets`
-  first — a missing web toolset looks exactly like a quiet week.
+- **Toolsets:** `enabled_toolsets: null` in the live `jobs.json`, meaning no per-job
+  restriction, so this job gets the gateway's default set less the two disabled
+  globally in `hermes.config.yml` (`computer_use`, `desktop_ui`). That is what it
+  needs, because steps 3 and 4 depend on web search, page extraction and memory.
+  Worth knowing because `morning-digest` is deliberately restricted to
+  `["terminal"]`, which is enough for SSH commands and nothing else: if this job is
+  ever given that restriction, or starts reporting "nothing new this week" every week
+  while releases are obviously shipping, check this field before suspecting the
+  release sources. A missing web toolset looks exactly like a quiet week.
 
 ## The prompt
 
