@@ -1,0 +1,93 @@
+# Scheduled job: morning-digest
+
+Hermes keeps its scheduled jobs in `~hermes/.hermes/cron/jobs.json` on the Mac mini.
+That file is **not** managed by this playbook — the `hermes_host` role writes only
+`~hermes/.hermes/config.yaml` and `~hermes/.hermes/.env`, so an `--tags agent` run
+does not overwrite, reset or remove a job. The gateway owns `jobs.json` and rewrites
+it after every run, which is also why it should not be edited by hand underneath a
+running gateway: change the job through Hermes (in Slack, or `hermes cron` as the
+`hermes` user) and paste the text below.
+
+This file is the tracked source of truth for the prompt, because the live copy is
+not under version control. If you change the job, change this file in the same
+commit.
+
+- **Schedule:** `30 7 * * *`, `America/Chicago`
+- **Delivery:** the home channel (`hermes_slack_home_channel` in `hermes.config.yml`)
+- **Toolsets:** `terminal` only
+- **Commands available:** the 15 in the `hermes-ro` allow-list, which is created by
+  `setup-hermes-ro.sh` in the private `titan-manor-ops` repository, not here. Confirm
+  the live list with `ssh infra01 help`; the prompt below must not name a command that
+  `help` does not list, because the job treats a denied command as a broken digest.
+
+## The prompt
+
+```text
+You are producing the Titan Manor morning homelab digest. Gather data with these read-only commands (they are the only ones available; don't try others):
+
+Health and load:
+• ssh infra01 monitors          (Uptime Kuma: every monitor and its status)
+• ssh infra01 containers        (Docker containers: name, state, health)
+• ssh infra01 container-stats   (per-container CPU and memory use)
+• ssh infra01 failed-units      (failed systemd services)
+• ssh infra01 uptime            (load average and time since boot)
+• ssh infra01 memory            (memory and swap use)
+
+Capacity:
+• ssh infra01 disk              (filesystem usage)
+• ssh infra01 disk-usage        (df by space AND inodes, plus the largest directories on /)
+• ssh infra01 lvm               (volume groups and logical volumes, with unallocated space in the VG)
+• ssh infra01 journal-usage     (one line: disk taken by systemd journals)
+• ssh infra01 apt-cache-usage   (one line: disk taken by the apt package cache)
+
+Docker storage:
+• ssh infra01 docker-df         (Docker's own accounting: images, containers, volumes, build cache)
+• ssh infra01 docker-home-usage (size of each compose project's bind-mounted data)
+• ssh infra01 container-logs    (SIZE of each container's json log file, by container ID -- sizes, not log contents)
+• ssh infra01 image-drift       (per compose project, the image its compose file declares, and whether it is running)
+
+Report problems only:
+
+• Any Uptime Kuma monitor that is DOWN, PENDING or MAINTENANCE.
+• Any container that is exited, restarting or unhealthy, except the known-normal cases below.
+• Any failed systemd unit.
+• Any filesystem at or above 85% used.
+• Inode use at or above 85% (disk-usage reports inodes separately from space).
+• Load average above 4, or available memory under 10%.
+• Reclaimable space worth flagging: a journal over 1G, an apt cache over 500M, or a single container log over 100M. Say what a human should run; you have no cleanup commands.
+• Any command that fails or is denied (that means the digest itself is broken).
+
+Known-normal, do not report:
+
+• pihole restarting each morning (daily gravity update), so a Pi-hole uptime of a few hours is expected.
+• rclone-media-backup showing "Exited (0)": it is a scheduled job. Exited with a non-zero code IS a problem.
+• Containers with no health status: "Up" with no health status is fine.
+• code-server in image-drift with no running container: it is dormant by design.
+• rclone-media-backup showing "Exited (0)" in image-drift between nightly runs, the same as in containers.
+
+How to read the storage commands:
+
+• Docker on infra01 uses the containerd image store, so image bytes are under /var/lib/containerd, not /var/lib/docker. disk-usage will not attribute them to Docker -- use docker-df for image sizes.
+• container-logs gives sizes only. It cannot show you why a container failed.
+• You have no cleanup commands and must never attempt one. When space needs reclaiming, name the command for a human to run.
+
+Format:
+
+• If nothing needs attention: one line, "All clear: N/N monitors up, N containers running, disk max X%." and nothing else.
+• Otherwise: a one-line headline with the count of issues, then one bullet per issue (what, since when if known, and a suggested first check). No section for things that are fine.
+• Keep it short; no preamble or sign-off.
+```
+
+## Notes on the thresholds
+
+The numbers above are chosen to sit above the values observed on 2026-11-28, so the
+digest does not report the same reclaimable space every morning: journals 456M, apt
+cache 140M, largest container log 28M. Lower them if you want earlier warning.
+
+## Not in the prompt
+
+`lvm` shows the root logical volume is a fraction of its volume group, with most of
+the group unallocated. For that filesystem the useful human action is usually to
+extend the logical volume rather than to delete files. Adding a line to that effect
+would stop the digest suggesting cleanup when there is unallocated space available;
+it is left out for now because it is a local fact that will age.
