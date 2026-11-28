@@ -12,16 +12,19 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job:** the live job runs the prompt block below, which has not changed since
-  commit `877cb67`. Verified on the Mac mini on 2026-11-28 by counting terms in the
-  live `cron/jobs.json`: `lvm` once and
-  `disk-usage` three times, both of which appear only in the fifteen-command version,
-  and `image-drift` eight times — seven from this prompt plus one from
-  `release-watch`. All three match the prompt block below exactly.
+- **Live job:** **not yet updated.** The prompt block below adds `monitor-inventory`
+  and the three monitor checks that go with it; the live job still runs the previous,
+  fifteen-command block, which this file carried from commit `994a980` through
+  `e781ff4`. Replacing a prompt means pasting it to Alfred — Ansible does not own
+  `jobs.json` — so until that paste happens and is verified, this file is ahead of the
+  host. The fifteen-command block *was* verified live on 2026-11-28 by counting terms
+  in `cron/jobs.json`: `lvm` once, `disk-usage` three times (both appear only in that
+  version) and `image-drift` eight times, seven from this prompt plus one from
+  `release-watch`.
 - **Schedule:** `30 7 * * *`, `America/Chicago`
 - **Delivery:** the home channel (`hermes_slack_home_channel` in `hermes.config.yml`)
 - **Toolsets:** `terminal` only
-- **Commands available:** 15 of the 17 in the `hermes-ro` allow-list, which is created by
+- **Commands available:** 16 of the 17 in the `hermes-ro` allow-list, which is created by
   `setup-hermes-ro.sh` in the private `titan-manor-ops` repository, not here. Confirm
   the live list with `ssh infra01 help`; the prompt below must not name a command that
   `help` does not list, because the job treats a denied command as a broken digest.
@@ -33,6 +36,7 @@ You are producing the Titan Manor morning homelab digest. Gather data with these
 
 Health and load:
 • ssh infra01 monitors          (Uptime Kuma: every monitor and its status)
+• ssh infra01 monitor-inventory (every Uptime Kuma monitor including paused and group monitors, with type, ACTIVE/PAUSED and last heartbeat)
 • ssh infra01 containers        (Docker containers: name, state, health)
 • ssh infra01 container-stats   (per-container CPU and memory use)
 • ssh infra01 failed-units      (failed systemd services)
@@ -55,6 +59,9 @@ Docker storage:
 Report problems only:
 
 • Any Uptime Kuma monitor that is DOWN, PENDING or MAINTENANCE.
+• Any ACTIVE monitor in monitor-inventory, excluding type=group, whose name does not appear in the monitors output at all. Report it as missing from live status and give its last heartbeat from monitor-inventory. This happens after a Kuma restart, when a push monitor has no heartbeat in the new process yet.
+• Any PAUSED monitor in monitor-inventory: a paused monitor watches nothing.
+• Any ACTIVE monitor whose last heartbeat is "never".
 • Any container that is exited, restarting or unhealthy, except the known-normal cases below.
 • Any failed systemd unit.
 • Any filesystem at or above 85% used.
@@ -73,6 +80,10 @@ Known-normal, do not report:
 • portainer in the image-drift running list with no compose project declaring it: expected, it is not managed by one of the compose projects image-drift scans.
 • rclone-media-backup absent from the image-drift running list between nightly runs: it is a scheduled job, and that list shows no container state, so absence from it is not a failure. Judge its exit code from containers instead.
 
+How to read the two monitor lists:
+
+• monitors is live status; monitor-inventory is what is configured. Compare them by monitor NAME, exactly as printed -- no reformatting, no guessing at near-matches. A configured monitor missing from the live list is the case this digest exists to catch, so a name you "corrected" would hide it.
+
 How to read the storage commands:
 
 • Docker on infra01 uses the containerd image store, so image bytes are under /var/lib/containerd, not /var/lib/docker. disk-usage will not attribute them to Docker -- use docker-df for image sizes.
@@ -82,7 +93,7 @@ How to read the storage commands:
 
 Format:
 
-• If nothing needs attention: one line, "All clear: N/N monitors up, N containers running, disk max X%." and nothing else.
+• If nothing needs attention: one line, "All clear: N/M monitors up, N containers running, disk max X%." and nothing else. M is the number of ACTIVE, non-group monitors in monitor-inventory; N is how many of those the monitors output reports UP.
 • Otherwise: a one-line headline with the count of issues, then one bullet per issue (what, since when if known, and a suggested first check). No section for things that are fine.
 • Keep it short; no preamble or sign-off.
 ```
