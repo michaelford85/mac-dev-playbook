@@ -132,6 +132,14 @@ The digest's thresholds and its list of known-normal exceptions live in the sche
 job's own instructions, not in code. They are prose the model reads, so tuning them is
 an edit in Slack rather than a change here and a re-run.
 
+Those instructions also carry the list of commands the agent may run, introduced with
+*they are the only ones available*, so a command added to a target host stays unusable
+until the prompt names it. Hermes keeps its jobs in `~hermes/.hermes/cron/jobs.json`,
+which this playbook does not manage: the role writes only `config.yaml` and `.env`, so
+an `--tags agent` run leaves scheduled jobs alone. Because that file is unversioned,
+the prompt is tracked here as well, in
+[`hermes-jobs/morning-digest.md`](hermes-jobs/morning-digest.md) — change both together.
+
 ---
 
 ## Security Model
@@ -249,8 +257,34 @@ The agent's `~/.ssh` is mounted read-only into the sandbox at `/root/.ssh`, and
 can only run a fixed list of status commands:
 
 ```bash
-ssh infra01 containers    # also: uptime disk memory container-stats failed-units help
+ssh infra01 help                # prints the allow-list itself
+
+# health and load
+ssh infra01 monitors            # Uptime Kuma: every monitor and its status
+ssh infra01 containers          # name, state, health
+ssh infra01 container-stats     # per-container CPU and memory
+ssh infra01 failed-units        # failed systemd services
+ssh infra01 uptime
+ssh infra01 memory
+
+# capacity
+ssh infra01 disk
+ssh infra01 disk-usage          # df by space and inodes, plus the largest directories
+ssh infra01 lvm                 # volume group and logical volume sizes, unallocated space
+ssh infra01 journal-usage
+ssh infra01 apt-cache-usage
+
+# docker storage
+ssh infra01 docker-df           # images, containers, volumes, build cache
+ssh infra01 docker-home-usage   # the compose bind-mounts, not Docker's own storage
+ssh infra01 container-logs      # json log file SIZES by container ID, not contents
+ssh infra01 image-drift         # the image each compose project declares, and whether it runs
 ```
+
+`help` is the authoritative list and this block is only a copy of it, so check `help`
+rather than this page after the script changes on a host. Note also that the agent
+knows only the commands its job prompt names, which is a separate list again: see
+[`hermes-jobs/morning-digest.md`](hermes-jobs/morning-digest.md).
 
 Adding a host is three steps: run `setup-hermes-ro.sh` on it, put its address in the
 gitignored `inventory` as a `macmini` group var (`hermes_<alias>_host`), then add a line
