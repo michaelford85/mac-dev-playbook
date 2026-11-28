@@ -12,11 +12,12 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job:** present in `cron/jobs.json` with the schedule and toolsets below,
-  read on 2026-11-28. Its prompt text has not been compared line by line; the one
-  `image-drift` mention counted in `jobs.json` beyond `morning-digest`'s seven is
-  consistent with step 1 of the prompt below, which is corroboration rather than proof.
-- **Job ID:** `73405f89aa44`, as reported by Hermes when the job was created.
+- **Live job:** the live prompt carries the step 2 list below verbatim, verified on
+  the Mac mini on 2026-11-28 by grepping `jobs.json` for the phrase, which returned
+  exactly one line and no Pi-hole. The rest of the prompt has still not been compared
+  line by line, although the `image-drift` count in `jobs.json` reconciles with it.
+- **Job ID:** `73405f89aa44`, confirmed: it appears in the job's own Slack header
+  on the first run, `Cronjob Response: release-watch (job_id: 73405f89aa44)`.
 - **Schedule:** `45 7 * * 1` (Mondays), `America/Chicago`. Confirmed in the live
   `jobs.json`, along with `enabled: true` and a next run of Monday 07:45 at `-06:00`,
   so the Central timezone took rather than being recorded as UTC.
@@ -29,10 +30,12 @@ commit.
   this job does is web search and page extraction against public release sources; it
   reaches no host other than `infra01`, and it reads nothing from `infra01` beyond
   those two commands.
-- **Toolsets:** `enabled_toolsets: null` in the live `jobs.json`, meaning no per-job
-  restriction, so this job gets the gateway's default set less the two disabled
-  globally in `hermes.config.yml` (`computer_use`, `desktop_ui`). That is what it
-  needs, because steps 3 and 4 depend on web search, page extraction and memory.
+- **Toolsets:** `enabled_toolsets: null` in the live `jobs.json`, which is
+  unrestricted **in practice, not just by inference**: the first run read and linked
+  GitHub release pages for Grafana, Hermes, Podman, Ollama and Home Assistant, so web
+  search and page extraction both work. The job therefore gets the gateway's default
+  set less the two disabled globally in `hermes.config.yml` (`computer_use`,
+  `desktop_ui`), which is what steps 3 and 4 need.
   Worth knowing because `morning-digest` is deliberately restricted to
   `["terminal"]`, which is enough for SSH commands and nothing else: if this job is
   ever given that restriction, or starts reporting "nothing new this week" every week
@@ -53,7 +56,7 @@ Job instructions:
 You are producing the Titan Manor weekly release watch.
 
 1. Find what's running on infra01 with `ssh infra01 image-drift` and `ssh infra01 containers` (the only commands to use; don't try others). Note each image and its tag. Some are pinned (e.g. jellyfin/jellyfin:12.4, jacobalberty/unifi:v10.0, louislam/uptime-kuma:2, ghcr.io/tronbyt/server:2); others use :latest.
-2. Also track these, which don't run on infra01: Hermes Agent (Nous Research), Podman, Ollama, Home Assistant, Pi-hole, AWTRIX 3 firmware.
+2. Also track these, which don't run on infra01: Hermes Agent (Nous Research), Podman, Ollama, Home Assistant, AWTRIX 3 firmware.
 3. For each project, use web search and page extraction on its official release source (GitHub releases or the project's own release notes) to find stable releases. Ignore betas, release candidates and nightlies.
 4. Use your memory to keep the latest version you've already reported for each project. Only report releases newer than that, then update your memory. On the first run, record current versions and report only what was released in the last 7 days.
 5. For pinned images, say whether the new release fits the pinned tag (arrives on the next pull) or needs a tag bump in the compose file. For :latest images, say it arrives on the next recreate.
@@ -72,6 +75,10 @@ in `~hermes/.hermes/state.db`. Like `cron/jobs.json`, that is the gateway's own 
 and this playbook neither writes nor reads it, so an `--tags agent` run does not reset
 it. Nothing in this repo can seed it either.
 
+**The baselines already exist.** The first run was on 2026-11-28 at 11:41 and recorded
+them, so the Monday run takes the incremental branch of step 4 — report only what is
+newer than what it already holds — rather than the first-run branch.
+
 The consequence worth knowing: **a rebuilt host re-baselines.** Provisioning a new Mac
 mini from this playbook gives you the job (once you paste it back) but not the history
 behind it, so the first run after a rebuild takes the first-run branch of step 4 —
@@ -84,14 +91,8 @@ is recorded wrongly, it is fixed by telling Alfred, not by editing a file.
 
 ## Notes on the prompt as written
 
-Two things to be aware of, neither of them changed above, because the prompt is
-recorded verbatim:
+One thing to be aware of, not changed above:
 
-- **Pi-hole is in the step 2 list of things that "don't run on infra01", but it does.**
-  `pihole` is one of the twelve compose projects `image-drift` reports, and it is
-  running. Alfred will therefore meet it twice: once from step 1 and once from step 2.
-  The likely effect is a duplicate or a confused tag analysis in step 5, not a failure.
-  Moving Pi-hole out of the step 2 list would resolve it.
 - **Step 1's parenthesis is the same closed-world instruction `morning-digest` uses.**
   That is deliberate and should stay, but it means adding a command to the `hermes-ro`
   allow-list does nothing for this job until the prompt here names it, exactly as
