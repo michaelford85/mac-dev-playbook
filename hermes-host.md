@@ -201,23 +201,73 @@ sandbox, and with it every `ssh infra01` command the morning digest depends on.
 Power settings, the GPU wired limit and the Homebrew formulae are host-level too, and
 idempotent for either agent.
 
-### The one thing still open about Lucius's tools
+### What the deny list actually does, tested
 
-His restriction is a **deny list** (`agent.disabled_toolsets`, 18 leaf toolsets). That
-is open by default: a toolset added in a future Hermes release reaches him until it is
-named. An allow-list would fail closed, and his entry has an empty `toolsets` key
+His restriction is a **deny list** (`agent.disabled_toolsets`, 18 leaf toolsets),
+and on 2026-11-29 it was checked against the running agent rather than against the
+config file. Asked what he has, he named: `memory`, `fact_store`, `fact_feedback`,
+`skill_manage`, `skill_view`, `skills_list`, `web_search`, `web_extract`, `clarify`,
+and the discovery trio `tool_search` / `tool_describe` / `tool_call`, which load
+`cronjob_manage`, `session_search` and `todo_list` on demand. No terminal, no file
+tools, no browser, no delegation.
+
+Tools load lazily here, so the default set is only half the question. Asked to
+*search* for a tool that runs shell commands or reads files, he came back with
+nothing: "run shell commands terminal" matched only `cronjob`, `session_search` and
+`todo`, and "read files" matched only `session_search`, which reads past
+conversations rather than disk. So the deny list binds the deferred catalogue too,
+not just the initial load. He also refused `uname -a` outright and declined a
+homelab question by naming Alfred.
+
+Two caveats on that evidence. It is the agent reporting on itself, which is good
+evidence and not proof — `hermes tools` as the `lucius` user is the authoritative
+view. And `fact_store` / `fact_feedback` are Holographic's own tools, which is how we
+know the memory provider actually loaded.
+
+**What remains open is the upgrade, not the current state.** A deny list is open by
+default: a toolset added in a future Hermes release reaches him until it is named
+here. An allow-list would fail closed, and his entry has an empty `toolsets` key
 waiting for one, but the Hermes docs only ever show an allow-list of *platform*
 toolsets (`hermes-cli`, `hermes-gateway`) or a `custom_toolsets:` bundle, never core
 names in a top-level list, and never say which side wins when both are set. Until the
 installed version answers that — `hermes tools`, and the source for
 `disabled_toolsets` / `custom_toolsets` / `platform_toolsets` — nothing is written to
-his `config.yaml` for it. After he is deployed, the check that matters is what he
-actually reports he can do, not what the config says.
+his `config.yaml` for it. Re-run the two questions above after any Hermes upgrade.
+
+One tool worth a conscious decision rather than an oversight: `skill_manage` writes
+skills, in his own `~/.hermes/skills`. That is inside Hermes's own stores, so it sits
+within the line this design draws, but it does mean he can author himself a skill.
+Alfred's answer to that is a locked skill; Lucius has none to lock yet.
 
 Related: omitting the `terminal:` block is not itself a restriction. `local` is the
 documented default backend, so the restriction is that the `terminal` *toolset* is
 disabled and that no `TERMINAL_*` variable appears in his `.env` — every key under
 `terminal:` has an environment override of that form.
+
+### First deploy, and the gap it exposed
+
+Deployed 2026-11-29 with `-e hermes_agent=lucius --tags user,agent` — the `user`
+stage is not part of the `agent` tag, and a new account needs it. `ok=17 changed=11
+skipped=11`, and the eleven skips were the right ones: the Podman socket wait, three
+skills tasks, the usage read and the lock, the state directory, and the three
+container tasks.
+
+Alfred was untouched, which was the point of the whole refactor: his `jobs.json` and
+`config.yaml` hashed identically either side of the run, and his gateway stayed
+**PID 20838** — not restarted, because the restart handler reloads the selected
+agent's label and not a hardcoded one.
+
+The installer writes `SOUL.md` itself, so the persona gate passed rather than
+stopping the run, and the boundaries block appended below the stock Nous persona.
+
+**The gap: `/Users/hermes` is still `0755`.** macOS created it that way and nothing
+had closed it; `/Users/lucius` is `0700` because the `user` stage now sets it
+explicitly. So until Alfred's next run, the `lucius` account can list and traverse
+`~hermes`. Every directory this role creates under there is `0700` in its own right —
+`.hermes`, `.ssh`, `.hermes-state`, `.hermes-sandbox`, `Library/Logs`, the Podman
+TMPDIR — so no secret of Alfred's is reachable through it, but the boundary the table
+above describes is not closed on his side yet. The task that closes it is already in
+the role and will report `changed` on his next run. It restarts nothing.
 
 ### Job state for Lucius
 
@@ -286,7 +336,7 @@ on its first run.
 | Layer | What it prevents |
 | --- | --- |
 | A dedicated account per agent (`hermes`, `lucius`): hidden, non-admin, no password, cannot log in at the login window | No route to the owner's Keychain, files, Dropbox, 1Password, browser profiles or SMB mounts. A compromised agent is confined to its own home directory. |
-| Each agent's home is `0700`, and each has its own Hermes install, `.env`, memories and skills | One agent cannot read the other's secrets, memory or job state. The boundary between them is the kernel's, not a setting inside one Hermes profile. |
+| Each agent's home is `0700`, and each has its own Hermes install, `.env`, memories and skills | One agent cannot read the other's secrets, memory or job state. The boundary between them is the kernel's, not a setting inside one Hermes profile. **Not yet true of `~hermes`** — see below. |
 | One 1Password vault and service account per agent | Alfred's token cannot render Lucius's secrets or the reverse; a run with the wrong token fails at the first lookup instead of writing the wrong value. |
 | Lucius has no terminal, file, browser or delegation toolset, and no SSH key | The personal agent has no tool that could reach the homelab or write outside Hermes's own stores — a boundary made of absent capability, not of instructions. |
 | Tool commands run in a Podman sandbox container, never on macOS | A mistaken or destructive command hits a disposable Linux container. Nothing the model runs can write to the Mac's filesystem. |
