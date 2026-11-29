@@ -286,6 +286,26 @@ TMPDIR — so no secret of Alfred's is reachable through it, but the boundary th
 above describes is not closed on his side yet. The task that closes it is already in
 the role and will report `changed` on his next run. It restarts nothing.
 
+### He cannot create his own jobs, and that is the boundary working
+
+His proof job (`hermes-jobs/lucius/morning-check.md`) was created on 2026-11-29 with
+`hermes cron create` as the `lucius` user, not through Slack. Asked in Slack, he
+declined: his SOUL.md block says he takes no action on anyone's behalf, and creating
+a scheduled job is an action. He has `cronjob_manage` and could have done it; what
+stopped him was the boundary, not the tooling.
+
+So "read-only" and "he creates his own proof job" were always in conflict, and the
+conflict surfaced only when he refused. Resolving it by loosening the block was the
+obvious move and the wrong one: installing a job is this playbook's business, and the
+CLI does it without weakening a constraint that had just been shown to hold. If he is
+later meant to manage his own schedule, that is a deliberate edit to his block —
+adding something like "you may manage your own scheduled jobs and memory" — and not a
+workaround reached for in the moment.
+
+The CLI also turned out to be the more accurate route. Pasted into Slack, the prompt
+lost a newline to list rendering before it ever reached him; copied to the mini as a
+file and read with `$(cat)`, the stored text is byte-identical to the tracked block.
+
 ### Job state for Lucius
 
 He has none, on purpose: no job keeps state yet, and with no sandbox there is nothing

@@ -14,14 +14,28 @@ Two agents, two sets of jobs, one place each.
 This file is the tracked source of truth for the prompt, because the live copy is not
 under version control. If you change the job, change this file in the same commit.
 
-- **Live job:** **not created yet.** This is the proof job: it exists here before it
-  exists on the mini. It gets created through Slack once Lucius is deployed and
-  answering, and the point of it is to show that a web-only agent with no terminal
-  can still run a scheduled job and deliver it. Once it is created, read the stored
-  prompt back out of `jobs.json` and compare the whole of it with the block below —
-  not a grep for a phrase, which cannot tell you two documents agree — then record
-  the job ID, the next run time and the result here.
-- **Job ID:** unknown until it is created.
+- **Live job:** **in sync, exactly.** Created 2026-11-29 and the whole of
+  `~lucius/.hermes/cron/jobs.json` read back: this job's `prompt` field is
+  byte-for-byte the block below, 412 bytes, sha256 `fc89ed2d3f57a6e3…`. Not
+  "equivalent once quotes are folded", as Alfred's two are — identical. First run
+  Monday 2026-11-30 07:35 America/Chicago (`-06:00`, so the zone took rather than
+  being recorded as UTC). `enabled_toolsets` is null, so it inherits his config:
+  the 18-toolset deny list applies to the job as much as to a chat turn.
+- **Job ID:** `b89c5d6a9f3f`, from the creation output and confirmed in
+  `hermes cron list`.
+- **Created with the CLI, not through Slack, for two reasons.** Lucius refused to
+  create it himself, and he was right to: his SOUL.md block says he takes no action
+  on anyone's behalf, and creating a scheduled job is an action. He has
+  `cronjob_manage` and could have; the boundary stopped him, not the tooling. That
+  conflict between "read-only" and "creates his own proof job" was in the plan from
+  the start and nobody noticed until he said so.
+  The second reason is why this file now matches to the byte. Pasted into Slack, the
+  prompt arrived with the newline between "today's date." and "Keep it under 6
+  lines." swallowed by list rendering — Lucius quoted it back and offered to store it
+  that way. Through the CLI the prompt went as a file, copied to the mini (checksum
+  verified on arrival) and read with `$(cat)`, so it never met Slack's renderer or a
+  shell quote. **For a prompt whose exact text matters, the CLI is the better route**,
+  and the comparison afterwards is what proves it rather than assumes it.
 - **Schedule:** daily `35 7 * * *`, `America/Chicago`. Five minutes after Alfred's
   digest, which is deliberate: the two agents share a Mac and two model-using turns
   at the same minute is the one collision this host can actually feel.
@@ -51,8 +65,10 @@ Each morning, post a short check-in to #briefing for Chicago, IL (America/Chicag
 Keep it under 6 lines. If web search fails, say so plainly instead of guessing the weather.
 ```
 
-Hermes rewrites some of what it stores: it strips a creation wrapper, and it has
-rewritten `-` list markers to `•` in Alfred's jobs. Slack also curls quotes, which is
-harmless in prose but not where quotes are data — it broke a JSON example in
-release-watch. Expect the stored text to differ from what was sent, read it back, and
-make this file match what is actually stored rather than what was pasted.
+Hermes rewrites some of what it stores when a job is created through chat: it strips
+the creation wrapper, and it rewrote `-` list markers to `•` in Alfred's jobs. Slack
+also curls quotes, harmless in prose but not where quotes are data — that broke a JSON
+example in release-watch. **None of it happened here**, because none of it is Hermes
+being unpredictable: it is what the chat path does. The CLI stored the 412 bytes it
+was given. Either way the rule stands: read the stored prompt back and make this file
+match what is stored, not what was sent.
