@@ -4,7 +4,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.titanmanor.podman-machine</string>
-  <key>UserName</key><string>{{ hermes_user }}</string>
+  <key>UserName</key><string>{{ hermes_service_owner }}</string>
   <key>ProgramArguments</key>
   <array>
     <string>/opt/homebrew/bin/podman</string>
@@ -13,14 +13,14 @@
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>HOME</key><string>{{ hermes_home }}</string>
+    <key>HOME</key><string>{{ hermes_service_owner_home }}</string>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>TMPDIR</key><string>{{ hermes_podman_tmpdir }}</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <!-- `podman machine start` exits once the VM is up; keep its VM processes alive. -->
   <key>AbandonProcessGroup</key><true/>
-  <key>StandardOutPath</key><string>{{ hermes_home }}/Library/Logs/podman-machine.log</string>
-  <key>StandardErrorPath</key><string>{{ hermes_home }}/Library/Logs/podman-machine.log</string>
+  <key>StandardOutPath</key><string>{{ hermes_service_owner_home }}/Library/Logs/podman-machine.log</string>
+  <key>StandardErrorPath</key><string>{{ hermes_service_owner_home }}/Library/Logs/podman-machine.log</string>
 </dict>
 </plist>

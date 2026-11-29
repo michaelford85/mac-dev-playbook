@@ -1,0 +1,45 @@
+---
+# Per-agent resolution.
+#
+# The role keeps the flat hermes_* interface it has always had; these
+# definitions pick ONE agent's values out of hermes_agents, so no template and
+# no task has to know that more than one agent exists. Role vars outrank the
+# playbook's vars_files, which is what lets hermes.config.yml hold the dict
+# while the role still reads single values.
+#
+# Nothing host-level appears here: Ollama, the Podman VM, Homebrew and the
+# power settings stay bound to hermes_service_owner and are not re-pointed by
+# whichever agent is selected.
+_hermes_a: "{{ hermes_agents[hermes_agent] }}"
+
+hermes_user: "{{ _hermes_a.user }}"
+hermes_home: "{{ _hermes_a.home }}"
+hermes_account_comment: "{{ _hermes_a.account_comment }}"
+hermes_gateway_label: "{{ _hermes_a.gateway_label }}"
+
+hermes_op_vault: "{{ _hermes_a.op_vault }}"
+hermes_op_item: "{{ _hermes_a.op_item }}"
+
+hermes_model_provider: "{{ _hermes_a.model_provider }}"
+hermes_model: "{{ _hermes_a.model }}"
+hermes_disabled_toolsets: "{{ _hermes_a.disabled_toolsets | default([]) }}"
+hermes_toolsets: "{{ _hermes_a.toolsets | default([]) }}"
+
+# '' means no terminal: block at all in config.yaml.
+hermes_terminal_backend: "{{ _hermes_a.terminal_backend | default('') }}"
+hermes_sandbox: "{{ _hermes_a.sandbox | default(false) | bool }}"
+hermes_ollama: "{{ _hermes_a.ollama | default(false) | bool }}"
+hermes_container_volumes: "{{ _hermes_a.container_volumes | default([]) }}"
+hermes_state_dir: "{{ _hermes_a.state_dir | default(false) | bool }}"
+
+hermes_api_timeout: "{{ _hermes_a.api_timeout | default('') }}"
+hermes_ssh_hosts: "{{ _hermes_a.ssh_hosts | default([]) }}"
+hermes_skills: "{{ _hermes_a.skills | default([]) }}"
+
+hermes_memory_provider: "{{ _hermes_a.memory_provider | default('') }}"
+hermes_memory_plugin_settings_key: "{{ _hermes_a.memory_plugin_settings_key | default('') }}"
+hermes_memory_store_settings: "{{ _hermes_a.memory_store_settings | default({}) }}"
+
+hermes_soul_marker: "{{ _hermes_a.soul_marker }}"
+hermes_soul_block: "{{ _hermes_a.soul_block }}"
+hermes_slack_home_channel: "{{ _hermes_a.slack }}"

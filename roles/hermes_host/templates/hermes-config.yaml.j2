@@ -21,6 +21,7 @@ agent:
     - {{ t }}
 {% endfor %}
 
+{% if hermes_terminal_backend | length > 0 %}
 terminal:
   backend: {{ hermes_terminal_backend }}
 {% if hermes_terminal_backend == 'docker' %}
@@ -33,6 +34,7 @@ terminal:
 {% for v in hermes_container_volumes %}
     - "{{ v }}"
 {% endfor %}
+{% endif %}
 {% endif %}
 
 {% if hermes_memory_provider | default('') | length > 0 %}

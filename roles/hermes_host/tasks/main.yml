@@ -1,4 +1,21 @@
 ---
+# One agent per run: -e hermes_agent=<name>, default alfred (hermes.config.yml).
+#
+# power and packages describe the mini itself and run for any agent; they are
+# idempotent. Ollama and the Podman VM are host-level too, but only an agent
+# that actually uses them pulls those stages in, and they stay owned by
+# hermes_service_owner either way -- deploying a second agent must never
+# re-point the daemons the first one depends on.
+
+- name: Say which agent this run configures.
+  ansible.builtin.debug:
+    msg: >-
+      agent={{ hermes_agent }}  user={{ hermes_user }}  home={{ hermes_home }}
+      gateway={{ hermes_gateway_label }}  vault={{ hermes_op_vault }}
+      sandbox={{ hermes_sandbox }}  ollama={{ hermes_ollama }}
+      ssh_hosts={{ hermes_ssh_hosts | length }}  skills={{ hermes_skills | length }}
+  tags: ['always']
+
 - name: Power and network settings.
   ansible.builtin.import_tasks: power.yml
   tags: ['hermes', 'power']
@@ -13,16 +30,17 @@
 
 - name: Ollama local model server.
   ansible.builtin.import_tasks: ollama.yml
+  when: hermes_ollama | bool
   tags: ['hermes', 'ollama']
 
 - name: Podman tool sandbox.
   ansible.builtin.import_tasks: podman.yml
-  when: hermes_terminal_backend == 'docker'
+  when: hermes_sandbox | bool
   tags: ['hermes', 'podman']
 
 - name: Sandbox image for tool commands.
   ansible.builtin.import_tasks: sandbox.yml
-  when: hermes_terminal_backend == 'docker'
+  when: hermes_sandbox | bool
   tags: ['hermes', 'podman', 'sandbox']
 
 - name: Hermes Agent and gateway.
@@ -35,4 +53,5 @@
 
 - name: SSH identity for read-only homelab access.
   ansible.builtin.import_tasks: ssh.yml
+  when: hermes_ssh_hosts | length > 0
   tags: ['hermes', 'ssh']

@@ -1,12 +1,120 @@
 ---
 # Hermes host settings. No secret values in this file: secrets are looked up
 # from 1Password at run time (see hermes_secrets below).
+#
+# TWO LAYERS LIVE HERE.
+#  * Host-level settings describe the Mac mini itself -- power, Homebrew, the
+#    Ollama daemon, the Podman VM. They are the same whichever agent is being
+#    deployed, and they belong to the account named in hermes_service_owner.
+#  * Per-agent settings live in hermes_agents, one entry per agent. The role
+#    resolves ONE entry into the flat hermes_* names it has always used (see
+#    roles/hermes_host/vars/main.yml), so no template knows that a second agent
+#    exists. Select one with -e hermes_agent=lucius; the default is alfred.
+#
+# One agent per run, which is also what the secret split forces: each agent's
+# 1Password service account can read only its own vault.
 
-# --- Accounts ---
-hermes_user: hermes
-hermes_home: "/Users/{{ hermes_user }}"
-# The admin account that owns Homebrew on the mini.
-hermes_brew_owner: "{{ ansible_facts['user_id'] }}"
+# --- Which agent this run configures ---
+hermes_agent: alfred
+
+# --- The account that owns the host-level daemons ---
+# Ollama and the Podman VM are installed once, under one account, and they are
+# NOT re-pointed when a different agent is deployed: their plists and their
+# on-disk state (model cache, VM image) belong to this user. Only an agent with
+# ollama/sandbox true touches them, and today that is Alfred alone.
+hermes_service_owner: hermes
+hermes_service_owner_home: "/Users/{{ hermes_service_owner }}"
+
+# --- Agents ---
+# Every key an agent needs to differ in. Addresses and Slack IDs come from the
+# gitignored inventory, never from here: this file is tracked and the repo is
+# public. Define them as macmini group vars, e.g.
+#   [macmini:vars]
+#   hermes_slack_chat_id=<channel id>
+#   hermes_slack_user_id=<member id>
+#   hermes_slack_scope_id=<workspace id>
+#   hermes_infra01_host=<address>
+hermes_agents:
+
+  # Alfred: the homelab agent. Reaches infra01 read-only through a container
+  # sandbox, keeps job state in /state, and holds the homelab facts skill.
+  alfred:
+    user: hermes
+    home: /Users/hermes
+    account_comment: Hermes Agent
+    gateway_label: com.titanmanor.hermes-gateway
+    op_vault: Hermes
+    op_item: Hermes Agent
+    model_provider: anthropic
+    model: claude-sonnet-5-5
+    # Tool groups this agent never gets. The account has no screen session, so
+    # these could not work anyway; disabling them makes that explicit.
+    disabled_toolsets:
+      - computer_use
+      - desktop_ui
+    # Allow-list of toolsets, if one is ever used. Empty means "Hermes's own
+    # default set, minus disabled_toolsets" -- today's behaviour. The key path
+    # for an allow-list is not settled (see hermes-host.md, Two agents), so
+    # nothing is written to config.yaml while this is empty.
+    toolsets: []
+    terminal_backend: docker
+    sandbox: true
+    ollama: true
+    # Local models are slow; don't time out long tool-using turns.
+    api_timeout: "1800"
+    container_volumes:
+      - "/Users/hermes/.ssh:/root/.ssh:ro"
+      # Job state, read-write. Scheduled jobs keep their own file here (one per
+      # job) instead of in Hermes memory: a file survives a memory reset, can
+      # be read without asking the agent, and is picked up by a backup of
+      # ~hermes. The Podman VM already shares all of /Users over virtio-fs, so
+      # no machine change is needed for this path to resolve in the sandbox.
+      - "/Users/hermes/.hermes-state:/state:rw"
+    state_dir: true
+    # Short SSH aliases for the agent (written to ~/.ssh/config).
+    # Each target runs setup-hermes-ro.sh from titan-manor-ops.
+    ssh_hosts:
+      - { alias: infra01, hostname: "{{ hermes_infra01_host }}", user: hermes-ro }
+    # Skills this playbook renders, as <category>/<skill>. Skills live under a
+    # category directory; the whole tree is mounted read-only into the sandbox.
+    skills:
+      - homelab/titan-manor-homelab
+    memory_provider: holographic
+    memory_plugin_settings_key: hermes-memory-store
+    memory_store_settings:
+      # Scheduled jobs keep their state in /state, which is the whole point of
+      # that mount: a file we can read without asking the agent and that a
+      # memory reset cannot take with it. Leaving cron_writes on would let a
+      # cron turn put job state back into the fact store by another route.
+      # Conversation writes memory; jobs write files.
+      cron_writes: false
+    soul_marker: ansible-managed homelab pointer
+    soul_block: >-
+      For any question about the Titan Manor homelab (infra01, Uptime Kuma,
+      monitors, containers, outages, disk, backups), load the
+      titan-manor-homelab skill before answering.
+    # Written by `/hermes sethome` in the home channel, and kept here so Ansible
+    # does not erase it when it rewrites config.yaml.
+    slack:
+      platform: slack
+      chat_id: "{{ hermes_slack_chat_id }}"
+      name: oracle
+      user_id: "{{ hermes_slack_user_id }}"
+      scope_id: "{{ hermes_slack_scope_id }}"
+
+# --- Agent-learned memory (Holographic) ---
+# Built-in memory (memories/MEMORY.md, memories/USER.md) is always on; the
+# provider named in an agent's memory_provider adds one external store
+# alongside it. Holographic is a local fact store: one SQLite file at
+# ~/.hermes/memory_store.db, keyword recall through FTS5, no API key, no network
+# and no model calls while embeddings and rerank stay off (both are off by
+# default and not set). `hermes backup` already includes the file. Set an
+# agent's memory_provider to "" to go back to built-in only.
+#
+# Tier is community and the maintainer is a third party (itpartypattaya), not
+# Nous Research, despite the handoff from NousResearch/hermes-plugin-holographic
+# that the catalog still references. A memory provider loads in-process with the
+# agent's privileges. `hermes memory off` backs it out.
 
 # --- Power (machine-wide, but only needed because of the agent) ---
 hermes_pmset:
@@ -18,68 +126,19 @@ hermes_pmset:
 # --- Packages ---
 # Installed into the brew owner's Homebrew by the `packages` tag. Declared here
 # rather than inline in the role so drift.yml can read the same list: one source
-# of truth for what the agent host adds to Homebrew.
+# of truth for what the agent host adds to Homebrew. drift.yml reads this key by
+# name (hermes_config.hermes_brew_packages), so keep it top-level.
+hermes_brew_owner: "{{ ansible_facts['user_id'] }}"
 hermes_brew_packages:
   - ollama
   - podman
   - docker   # CLI only; talks to the Podman VM through DOCKER_HOST
 
-# --- Main model ---
-# Anthropic for chat and tool use: the base M2 needed ~20 minutes per tool-using
-# reply on the local 14B model at 64k context. Auxiliary tasks (compression,
-# vision) follow the main model when left on "auto".
-# Set hermes_model_provider: custom to go back to the local Ollama model.
-hermes_model_provider: anthropic
-hermes_model: claude-sonnet-5-5
-
-# Tool groups the agent never gets. The hermes user has no screen session,
-# so these could not work anyway; disabling them makes that explicit.
-hermes_disabled_toolsets:
-  - computer_use
-  - desktop_ui
-
-# --- Slack home channel (where cron results go) ---
-# Written by `/hermes sethome` in the home channel, and kept here so Ansible does
-# not erase them when it rewrites config.yaml. The IDs themselves come from the
-# gitignored inventory, not from here: this file is tracked and the repo is public.
-# A member ID identifies a person, so it does not belong in a public file even
-# though it is not a secret. Define them as macmini group vars, e.g.
-#   [macmini:vars]
-#   hermes_slack_chat_id=<channel id>
-#   hermes_slack_user_id=<member id>
-#   hermes_slack_scope_id=<workspace id>
-hermes_slack_home_channel:
-  chat_id: "{{ hermes_slack_chat_id }}"
-  name: oracle
-  user_id: "{{ hermes_slack_user_id }}"
-  scope_id: "{{ hermes_slack_scope_id }}"
-
-# --- Agent-learned memory (Holographic) ---
-# Built-in memory (memories/MEMORY.md, memories/USER.md) is always on; this adds
-# one external provider alongside it. Holographic is a local fact store: one
-# SQLite file at ~hermes/.hermes/memory_store.db, keyword recall through FTS5,
-# no API key, no network and no model calls while embeddings and rerank stay off
-# (both are off by default and not set here). `hermes backup` already includes
-# the file. Set hermes_memory_provider to "" to go back to built-in only.
-#
-# Tier is community and the maintainer is a third party (itpartypattaya), not
-# Nous Research, despite the handoff from NousResearch/hermes-plugin-holographic
-# that the catalog still references. A memory provider loads in-process with the
-# agent's privileges. `hermes memory off` backs it out.
-hermes_memory_provider: holographic
-hermes_memory_plugin_settings_key: hermes-memory-store
-hermes_memory_store_settings:
-  # Scheduled jobs keep their state in /state (see hermes_container_volumes),
-  # which is the whole point of that mount: a file we can read without asking
-  # the agent and that a memory reset cannot take with it. Leaving cron_writes
-  # on would let a cron turn put job state back into the fact store by another
-  # route. Conversation writes memory; jobs write files.
-  cron_writes: false
-
-# --- Local model (Ollama) ---
-# Still installed and available as the "ollama" provider, but not the default.
-# Hermes needs at least 64k tokens of context for agentic work with tools.
-# 14B-class at 4-bit plus a 64k q8 KV cache is ~15GB; raise the GPU wired
+# --- Local model (Ollama), host-level ---
+# Still installed and available as the "ollama" provider, but not the default:
+# the base M2 needed ~20 minutes per tool-using reply on the local 14B model at
+# 64k context. Hermes needs at least 64k tokens of context for agentic work with
+# tools. 14B-class at 4-bit plus a 64k q8 KV cache is ~15GB; raise the GPU wired
 # limit so it fits. Fall back to an 8B-class model if memory gets tight.
 hermes_local_model: "qwen3:14b"
 hermes_model_context: 65536
@@ -93,49 +152,31 @@ hermes_ollama_env:
   OLLAMA_FLASH_ATTENTION: "1"
   OLLAMA_KV_CACHE_TYPE: "q8_0"       # halves KV cache memory at 64k context
 
-# --- Tool sandbox ---
-# docker = tool commands run in a container on a Podman VM (preferred).
-# local  = tool commands run directly as the hermes user (fallback if Podman
-#          won't run headless under launchd).
-hermes_terminal_backend: docker
+# --- Tool sandbox (host-level: one Podman VM, owned by hermes_service_owner) ---
+# An agent gets a container sandbox only if its entry sets sandbox: true.
 hermes_podman_machine: { cpus: 2, memory_mb: 3072, disk_gb: 40 }
 # Podman puts its API socket under $TMPDIR, which differs between launchd and
 # sudo. Pin it so the socket path is the same everywhere.
-hermes_podman_tmpdir: "{{ hermes_home }}/.cache/podman-tmp"
+hermes_podman_tmpdir: "{{ hermes_service_owner_home }}/.cache/podman-tmp"
 hermes_podman_socket_path: "{{ hermes_podman_tmpdir }}/podman/podman-machine-default-api.sock"
-# Sandbox image: python:3.11-slim plus an SSH client, built inside the hermes
-# Podman VM. The agent's ~/.ssh is mounted read-only so it can reach the
-# read-only status accounts (hermes-ro) on homelab hosts.
+# Sandbox image: python:3.11-slim plus an SSH client, built inside the Podman
+# VM. The agent's ~/.ssh is mounted read-only so it can reach the read-only
+# status accounts (hermes-ro) on homelab hosts.
 hermes_sandbox_base_image: "docker.io/library/python:3.11-slim"
 hermes_sandbox_image: "localhost/hermes-sandbox:latest"
 hermes_sandbox_packages: [openssh-client, curl, jq]
 hermes_container: { image: "{{ hermes_sandbox_image }}", cpu: 2, memory_mb: 2048, disk_mb: 20480 }
-hermes_container_volumes:
-  - "{{ hermes_home }}/.ssh:/root/.ssh:ro"
-  # Job state, read-write. Scheduled jobs keep their own file here (one per
-  # job) instead of in Hermes memory: a file survives a memory reset, can be
-  # read without asking the agent, and is picked up by a backup of ~hermes.
-  # The Podman VM already shares all of /Users over virtio-fs, so no machine
-  # change is needed for this path to resolve inside the sandbox.
-  - "{{ hermes_home }}/.hermes-state:/state:rw"
-
-# Short SSH aliases for the agent (written to ~hermes/.ssh/config).
-# Each target runs setup-hermes-ro.sh from titan-manor-ops.
-# Addresses come from the gitignored inventory, not from here: this file is
-# tracked and the repo is public. Define hermes_<alias>_host as a macmini
-# group var, e.g.  [macmini:vars]  hermes_infra01_host=<address>
-hermes_ssh_hosts:
-  - { alias: infra01, hostname: "{{ hermes_infra01_host }}", user: hermes-ro }
 
 # --- Hermes install ---
 hermes_install_url: "https://hermes-agent.nousresearch.com/install.sh"
 hermes_install_flags: "--non-interactive --skip-computer-use"
 
 # --- Secrets (1Password) ---
-# Vault "Hermes" (NOT Homelab: the service account can read the whole vault).
-# Item "Hermes Agent" with these fields.
-hermes_op_vault: Hermes
-hermes_op_item: Hermes Agent
+# Each agent has its own vault and item (op_vault / op_item above), read by its
+# own service account: the token in the environment at run time decides which
+# agent can be rendered at all, so the separation fails closed rather than
+# writing the wrong secret. Field names are the same in every agent's item, so
+# this one block serves them all.
 hermes_secrets:
   slack_bot_token: "{{ lookup('community.general.onepassword', hermes_op_item, field='slack_bot_token', vault=hermes_op_vault) }}"
   slack_app_token: "{{ lookup('community.general.onepassword', hermes_op_item, field='slack_app_token', vault=hermes_op_vault) }}"

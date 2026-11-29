@@ -7,17 +7,20 @@
     state: reloaded
   become: true
 
+# The gateway label is the selected agent's, so a run for one agent never
+# reloads another agent's daemon.
 - name: Restart hermes gateway
   community.general.launchd:
-    name: com.titanmanor.hermes-gateway
+    name: "{{ hermes_gateway_label }}"
     state: reloaded
   become: true
 
-# A plain launchd restart won't stop the VM, so stop it first.
+# A plain launchd restart won't stop the VM, so stop it first. The VM belongs to
+# the service owner, not to whichever agent is being deployed.
 - name: Restart podman machine
   ansible.builtin.command: /opt/homebrew/bin/podman machine stop
   become: true
-  become_user: "{{ hermes_user }}"
+  become_user: "{{ hermes_service_owner }}"
   environment:
     TMPDIR: "{{ hermes_podman_tmpdir }}"
   failed_when: false

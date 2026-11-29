@@ -1,17 +1,31 @@
 ---
 # Standard (non-admin), hidden account with no password: it cannot log in at
 # the login window, and it has no access to Michael's Keychain, Dropbox,
-# 1Password, browser profiles, or SMB mounts.
-- name: Create the hermes service account.
+# 1Password, browser profiles, or SMB mounts. No `groups:` is set, so the
+# account never joins admin.
+- name: Create the agent service account.
   ansible.builtin.user:
     name: "{{ hermes_user }}"
-    comment: Hermes Agent
+    comment: "{{ hermes_account_comment }}"
     shell: /bin/zsh
     create_home: true
     hidden: true
   become: true
 
-- name: Create hermes log directory.
+# 0700 keeps each agent out of the other's home: two agents on one Mac are two
+# separate accounts, and that boundary is the reason for the second account in
+# the first place. macOS creates new homes 0700, so this is usually a no-op --
+# it is here to state the requirement rather than to assume it.
+- name: Keep the agent's home private to the agent.
+  ansible.builtin.file:
+    path: "{{ hermes_home }}"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0700"
+  become: true
+
+- name: Create the agent's log directory.
   ansible.builtin.file:
     path: "{{ hermes_home }}/Library/Logs"
     state: directory

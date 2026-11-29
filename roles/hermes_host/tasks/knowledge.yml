@@ -1,6 +1,9 @@
 ---
 # Standing knowledge the agent loads, as opposed to the per-job prompts in
 # cron/jobs.json (which this playbook does not manage — see hermes-jobs/).
+#
+# Everything here is per-agent: the selected agent's own skills, its own state
+# directory, its own SOUL.md marker block, its own memory store.
 
 # --- Agent-learned memory provider -----------------------------------------
 # Installed before the handlers are flushed below, so the gateway restarts
@@ -18,7 +21,7 @@
   become_user: "{{ hermes_user }}"
   environment:
     HOME: "{{ hermes_home }}"
-  when: hermes_memory_provider | default('') | length > 0
+  when: hermes_memory_provider | length > 0
 
 # stdin is closed and the task is bounded by async: `plugins install` fetches
 # third-party code and asks to confirm that, and a prompt with nowhere to
@@ -48,41 +51,47 @@
   environment:
     HOME: "{{ hermes_home }}"
   when:
-    - hermes_memory_provider | default('') | length > 0
+    - hermes_memory_provider | length > 0
     - hermes_memory_provider not in (hermes_plugins_list.stdout | default(''))
   async: 300
   poll: 10
   changed_when: true
   notify: Restart hermes gateway
 
-# Skills live under a CATEGORY directory: skills/<category>/<skill>/SKILL.md.
-# The whole skills tree is mounted read-only into the sandbox, so the agent
-# reads this file but cannot write it from a tool call.
-- name: Create the homelab skill category.
+# --- Skills ----------------------------------------------------------------
+# Skills live under a CATEGORY directory: skills/<category>/<skill>/SKILL.md,
+# which is how each entry of an agent's `skills` list is written. Where the
+# agent has a container sandbox the whole skills tree is mounted read-only, so
+# it reads these files but cannot write them from a tool call. An agent with an
+# empty skills list skips every task below: the loops have nothing to iterate.
+- name: Create the skill category directories.
   ansible.builtin.file:
-    path: "{{ hermes_home }}/.hermes/skills/homelab"
+    path: "{{ hermes_home }}/.hermes/skills/{{ item }}"
     state: directory
     owner: "{{ hermes_user }}"
     group: staff
     mode: "0755"
+  loop: "{{ hermes_skills | map('dirname') | unique | list }}"
   become: true
 
-- name: Create the homelab skill directory.
+- name: Create the skill directories.
   ansible.builtin.file:
-    path: "{{ hermes_home }}/.hermes/skills/homelab/titan-manor-homelab"
+    path: "{{ hermes_home }}/.hermes/skills/{{ item }}"
     state: directory
     owner: "{{ hermes_user }}"
     group: staff
     mode: "0755"
+  loop: "{{ hermes_skills }}"
   become: true
 
-- name: Write the homelab facts skill.
+- name: Write the agent's skills.
   ansible.builtin.template:
-    src: skills/homelab/titan-manor-homelab/SKILL.md
-    dest: "{{ hermes_home }}/.hermes/skills/homelab/titan-manor-homelab/SKILL.md"
+    src: "skills/{{ item }}/SKILL.md"
+    dest: "{{ hermes_home }}/.hermes/skills/{{ item }}/SKILL.md"
     owner: "{{ hermes_user }}"
     group: staff
     mode: "0644"
+  loop: "{{ hermes_skills }}"
   become: true
   notify: Restart hermes gateway
 
@@ -90,7 +99,7 @@
 # works on a skill Hermes knows about, and the prompt builder indexes the tree
 # on start. Flushing here restarts the gateway before the lock task below,
 # rather than at the end of the play.
-- name: Restart the gateway so it indexes the new skill before we lock it.
+- name: Restart the gateway so it indexes new skills before we lock them.
   ansible.builtin.meta: flush_handlers
 
 # Lock state is a per-skill "locked" flag in skills/.usage.json (see
@@ -98,35 +107,40 @@
 # `curator lock` unconditionally: the command is interactive-capable, and an
 # unconditional shell call in the agent stage would hang a run rather than
 # fail it. A skill with no record yet simply has no flag.
-- name: Read the skill usage file, which carries the lock flag.
+- name: Read the skill usage file, which carries the lock flags.
   ansible.builtin.slurp:
     src: "{{ hermes_home }}/.hermes/skills/.usage.json"
   register: hermes_skill_usage
   become: true
   failed_when: false
   changed_when: false
+  when: hermes_skills | length > 0
 
-- name: Decide whether the homelab skill is already locked.
+- name: Parse the skill usage file.
   ansible.builtin.set_fact:
-    hermes_homelab_skill_locked: >-
+    hermes_skill_usage_json: >-
       {{ (hermes_skill_usage.content | default('') | b64decode | from_json)
-         .get('titan-manor-homelab', {})
-         .get('locked', false) | bool
-         if hermes_skill_usage.content is defined else false }}
+         if (hermes_skill_usage.content is defined) else {} }}
 
-- name: Lock the homelab skill so the agent cannot rewrite its own facts.
+- name: Lock the agent's skills so it cannot rewrite its own facts.
   ansible.builtin.command:
-    cmd: "{{ hermes_home }}/.local/bin/hermes curator lock titan-manor-homelab"
+    cmd: "{{ hermes_home }}/.local/bin/hermes curator lock {{ item | basename }}"
+  loop: "{{ hermes_skills }}"
+  loop_control:
+    label: "{{ item | basename }}"
   become: true
   become_user: "{{ hermes_user }}"
   environment:
     HOME: "{{ hermes_home }}"
-  when: not hermes_homelab_skill_locked
+  when: >-
+    not (hermes_skill_usage_json.get(item | basename, {}).get('locked', false) | bool)
   changed_when: true
 
 # --- Job state -------------------------------------------------------------
-# Mounted into the sandbox at /state by hermes_container_volumes. 0700 because
-# it is the agent's own data; nothing else on the Mac reads it.
+# Mounted into the sandbox at /state by the agent's container_volumes. 0700
+# because it is the agent's own data; nothing else on the Mac reads it. An
+# agent with no sandbox has nowhere to mount this, so it gets no state
+# directory until there is a job that needs one (see hermes-host.md).
 - name: Create the job state directory.
   ansible.builtin.file:
     path: "{{ hermes_home }}/.hermes-state"
@@ -135,6 +149,7 @@
     group: staff
     mode: "0700"
   become: true
+  when: hermes_state_dir | bool
 
 # container_persistent is true, so a running sandbox keeps whatever mounts it
 # was created with: a new docker_volumes entry reaches the agent only after
@@ -154,7 +169,7 @@
   become_user: "{{ hermes_user }}"
   environment:
     TMPDIR: "{{ hermes_podman_tmpdir }}"
-  when: hermes_terminal_backend == 'docker'
+  when: hermes_sandbox | bool
 
 - name: Find sandbox containers that predate the /state mount.
   ansible.builtin.command:
@@ -187,18 +202,17 @@
     TMPDIR: "{{ hermes_podman_tmpdir }}"
   notify: Restart hermes gateway
 
+# --- SOUL.md ---------------------------------------------------------------
 # SOUL.md is the persona Hermes ships. Keep the stock text and append only a
-# pointer, so a Hermes upgrade that rewrites the persona loses a marker block
-# we can re-add, not facts we would have to rewrite. The facts live in the
-# skill; this is one line telling the agent when to load it.
-- name: Point SOUL.md at the homelab skill.
+# marker block, so a Hermes upgrade that rewrites the persona loses a block we
+# can re-add, not facts we would have to rewrite. Each agent has its own marker
+# and its own block: Alfred's points at the homelab skill, Lucius's states the
+# boundaries he must not cross.
+- name: Write the agent's SOUL.md marker block.
   ansible.builtin.blockinfile:
     path: "{{ hermes_home }}/.hermes/SOUL.md"
-    marker: "# {mark} ansible-managed homelab pointer"
-    block: >-
-      For any question about the Titan Manor homelab (infra01, Uptime Kuma,
-      monitors, containers, outages, disk, backups), load the
-      titan-manor-homelab skill before answering.
+    marker: "# {mark} {{ hermes_soul_marker }}"
+    block: "{{ hermes_soul_block }}"
     owner: "{{ hermes_user }}"
     group: staff
     # Hermes writes SOUL.md 0600; blockinfile would otherwise create it 0644.

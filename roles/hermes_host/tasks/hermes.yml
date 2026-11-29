@@ -1,5 +1,5 @@
 ---
-- name: Install Hermes Agent as the hermes user.
+- name: Install Hermes Agent as the agent's own user.
   ansible.builtin.shell: >-
     set -o pipefail &&
     curl -fsSL {{ hermes_install_url }} | bash -s -- {{ hermes_install_flags }}
@@ -52,14 +52,14 @@
       /Users/hermes/Library/Logs/podman-machine.log, or set
       hermes_terminal_backend: local in hermes.config.yml.
   become: true
-  when: hermes_terminal_backend == 'docker'
+  when: hermes_sandbox | bool
 
 # Our own LaunchDaemon instead of `hermes gateway install`, which writes a
 # LaunchAgent that only runs while the hermes user is logged in.
 - name: Install Hermes gateway daemon.
   ansible.builtin.template:
     src: com.titanmanor.hermes-gateway.plist.j2
-    dest: /Library/LaunchDaemons/com.titanmanor.hermes-gateway.plist
+    dest: "/Library/LaunchDaemons/{{ hermes_gateway_label }}.plist"
     owner: root
     group: wheel
     mode: "0644"
@@ -68,6 +68,6 @@
 
 - name: Start the Hermes gateway.
   community.general.launchd:
-    name: com.titanmanor.hermes-gateway
+    name: "{{ hermes_gateway_label }}"
     state: started
   become: true

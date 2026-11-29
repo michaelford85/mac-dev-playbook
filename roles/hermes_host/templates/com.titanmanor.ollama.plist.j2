@@ -4,7 +4,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.titanmanor.ollama</string>
-  <key>UserName</key><string>{{ hermes_user }}</string>
+  <key>UserName</key><string>{{ hermes_service_owner }}</string>
   <key>ProgramArguments</key>
   <array>
     <string>/opt/homebrew/bin/ollama</string>
@@ -12,7 +12,7 @@
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>HOME</key><string>{{ hermes_home }}</string>
+    <key>HOME</key><string>{{ hermes_service_owner_home }}</string>
 {% for k, v in hermes_ollama_env.items() %}
     <key>{{ k }}</key><string>{{ v }}</string>
 {% endfor %}
@@ -20,7 +20,7 @@
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>30</integer>
-  <key>StandardOutPath</key><string>{{ hermes_home }}/Library/Logs/ollama.log</string>
-  <key>StandardErrorPath</key><string>{{ hermes_home }}/Library/Logs/ollama.log</string>
+  <key>StandardOutPath</key><string>{{ hermes_service_owner_home }}/Library/Logs/ollama.log</string>
+  <key>StandardErrorPath</key><string>{{ hermes_service_owner_home }}/Library/Logs/ollama.log</string>
 </dict>
 </plist>
