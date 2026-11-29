@@ -54,6 +54,50 @@
   become: true
   when: hermes_sandbox | bool
 
+# --- Persona and boundaries, BEFORE the gateway can answer anything --------
+# SOUL.md is the persona Hermes ships. Keep the stock text and append only a
+# marker block, so a Hermes upgrade that rewrites the persona loses a block we
+# can re-add, not facts we would have to rewrite. Each agent has its own marker
+# and its own block: Alfred's points at the homelab skill, Lucius's states the
+# boundaries he must not cross.
+#
+# This runs before the gateway daemon is installed or started, and the run
+# stops if it cannot be applied. For an agent whose block is what tells it what
+# it may not do, "started but unconfigured" is the one state worth refusing:
+# blockinfile with create: false fails outright on a missing file (rc 257), so
+# without this gate a fresh agent would come up answering, with no boundaries,
+# and report a bare path error.
+- name: Check whether Hermes has written its persona file yet.
+  ansible.builtin.stat:
+    path: "{{ hermes_home }}/.hermes/SOUL.md"
+  register: hermes_soul
+  become: true
+
+- name: Stop rather than start an agent that has no boundaries.
+  ansible.builtin.fail:
+    msg: >-
+      {{ hermes_home }}/.hermes/SOUL.md does not exist, so {{ hermes_agent }}'s
+      ansible-managed block cannot be appended, and the gateway has deliberately
+      not been installed or started. Hermes writes this file itself and this role
+      must not invent one, or the stock persona is lost for good. Have Hermes
+      create it, as that user, then run this playbook again:
+      sudo -u {{ hermes_user }} -H {{ hermes_home }}/.local/bin/hermes doctor --fix
+      (or `hermes setup`), then check the file exists and re-run.
+  when: not hermes_soul.stat.exists
+
+- name: Write the agent's SOUL.md marker block.
+  ansible.builtin.blockinfile:
+    path: "{{ hermes_home }}/.hermes/SOUL.md"
+    marker: "# {mark} {{ hermes_soul_marker }}"
+    block: "{{ hermes_soul_block }}"
+    owner: "{{ hermes_user }}"
+    group: staff
+    # Hermes writes SOUL.md 0600; blockinfile would otherwise create it 0644.
+    mode: "0600"
+    create: false
+  become: true
+  notify: Restart hermes gateway
+
 # Our own LaunchDaemon instead of `hermes gateway install`, which writes a
 # LaunchAgent that only runs while the hermes user is logged in.
 - name: Install Hermes gateway daemon.

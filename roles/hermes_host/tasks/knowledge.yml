@@ -201,22 +201,3 @@
   environment:
     TMPDIR: "{{ hermes_podman_tmpdir }}"
   notify: Restart hermes gateway
-
-# --- SOUL.md ---------------------------------------------------------------
-# SOUL.md is the persona Hermes ships. Keep the stock text and append only a
-# marker block, so a Hermes upgrade that rewrites the persona loses a block we
-# can re-add, not facts we would have to rewrite. Each agent has its own marker
-# and its own block: Alfred's points at the homelab skill, Lucius's states the
-# boundaries he must not cross.
-- name: Write the agent's SOUL.md marker block.
-  ansible.builtin.blockinfile:
-    path: "{{ hermes_home }}/.hermes/SOUL.md"
-    marker: "# {mark} {{ hermes_soul_marker }}"
-    block: "{{ hermes_soul_block }}"
-    owner: "{{ hermes_user }}"
-    group: staff
-    # Hermes writes SOUL.md 0600; blockinfile would otherwise create it 0644.
-    mode: "0600"
-    create: false
-  become: true
-  notify: Restart hermes gateway
