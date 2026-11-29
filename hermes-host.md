@@ -370,6 +370,14 @@ idempotent without re-running the command.
 `skills/<skill>/`. The whole tree is mounted read-only into the sandbox, so the agent
 reads the file but cannot write it from a tool call even before the lock.
 
+**A file the sandbox writes is yours on the Mac.** Verified on 2026-11-29: the agent
+ran `touch /state/.probe` in the container as root, and on the Mac side the file is
+`hermes:staff`, mode `0644`, in `~hermes/.hermes-state/`. Rootless Podman maps the
+container's root to the VM user and virtio-fs maps that to `hermes`, so job state can
+be read, corrected and backed up as ordinary `hermes` files — which is the whole point
+of using a file rather than the agent's memory. Note that the agent's own `ls -l`
+cannot see a dotfile; ask for `ls -la`, or check from the Mac.
+
 **`/state` needs the container recreated, once.** `container_persistent: true`, so a
 running sandbox keeps the mounts it was created with. The role inspects each `hermes-*`
 container and removes only those whose mount list lacks `/state`; the gateway builds a
