@@ -1,0 +1,23 @@
+---
+# Standing knowledge the agent loads, as opposed to the per-job prompts in
+# cron/jobs.json (which this playbook does not manage — see hermes-jobs/).
+
+# SOUL.md is the persona Hermes ships. Keep the stock text and append only a
+# pointer, so a Hermes upgrade that rewrites the persona loses a marker block
+# we can re-add, not facts we would have to rewrite. The facts live in the
+# skill; this is one line telling the agent when to load it.
+- name: Point SOUL.md at the homelab skill.
+  ansible.builtin.blockinfile:
+    path: "{{ hermes_home }}/.hermes/SOUL.md"
+    marker: "# {mark} ansible-managed homelab pointer"
+    block: >-
+      For any question about the Titan Manor homelab (infra01, Uptime Kuma,
+      monitors, containers, outages, disk, backups), load the
+      titan-manor-homelab skill before answering.
+    owner: "{{ hermes_user }}"
+    group: staff
+    # Hermes writes SOUL.md 0600; blockinfile would otherwise create it 0644.
+    mode: "0600"
+    create: false
+  become: true
+  notify: Restart hermes gateway

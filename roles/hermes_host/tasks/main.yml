@@ -29,6 +29,10 @@
   ansible.builtin.import_tasks: hermes.yml
   tags: ['hermes', 'agent']
 
+- name: Standing knowledge the agent loads.
+  ansible.builtin.import_tasks: knowledge.yml
+  tags: ['hermes', 'agent', 'knowledge']
+
 - name: SSH identity for read-only homelab access.
   ansible.builtin.import_tasks: ssh.yml
   tags: ['hermes', 'ssh']
