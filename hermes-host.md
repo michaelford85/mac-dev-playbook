@@ -51,7 +51,7 @@ flowchart LR
     subgraph luciususer["lucius user: hidden, non-admin, no login"]
       lgateway["Lucius gateway<br/>LaunchDaemon"]
       lcron["Scheduler<br/>morning-check 07:35 CT"]
-      lweb["Web search + extract<br/>the only tools he has"]
+      lweb["Web search + extract<br/>his only outward tools"]
     end
   end
 
