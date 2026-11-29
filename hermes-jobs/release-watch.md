@@ -12,14 +12,20 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job:** **in sync**, compared in full rather than by grep. On 2026-11-28 the
-  whole of `cron/jobs.json` was read back from the mini and this job's `prompt`
-  field compared character by character against the block below: equal, 1603 bytes.
-  The earlier grep check — the step 2 phrase, which returned one line and no Pi-hole
-  — was passing while the block below was *wrong*, because it carried a creation
-  wrapper that Alfred had stripped and `-` bullets he had rewritten. A grep for a
-  phrase that appears in both texts cannot tell you the texts are the same; only
-  reading the stored prompt back can. Do that.
+- **Live job:** **in sync.** The `/state` prompt was pasted on 2026-11-29 and the
+  whole of `cron/jobs.json` read back from the mini: this job's `prompt` field is
+  character-for-character the block below, 1891 bytes, sha256 `da155d5484ec…`. Next
+  run Monday 2026-11-30 07:45 America/Chicago, schedule, delivery and toolsets
+  unchanged.
+  Alfred normalised what Slack had mangled before storing it, and one of those
+  corrections mattered: Slack curled the quotes inside the JSON example, and
+  `{“<project>”: …}` is not valid JSON, so the job would have written a file nothing
+  could parse. He straightened every quote in the prompt, not only those. He also
+  moved the blank line from after `Format:` to before it; the block below is his
+  text, not the text that was sent.
+  Earlier this file was wrong for eight commits because the check was a grep for a
+  phrase present in both the right and the wrong text. A substring cannot tell you
+  two documents agree. Read the stored prompt back and compare all of it.
 - **Job ID:** `73405f89aa44`, confirmed: it appears in the job's own Slack header
   on the first run, `Cronjob Response: release-watch (job_id: 73405f89aa44)`.
 - **Schedule:** `45 7 * * 1` (Mondays), `America/Chicago`. Confirmed in the live
@@ -64,8 +70,8 @@ You are producing the Titan Manor weekly release watch.
 4. Keep the latest version you've reported for each project in /state/release-watch.json, as {"<project>": {"version": "<version>", "reported": "<YYYY-MM-DD>"}}. Read it before checking releases; only report releases newer than what it records; then write the updated file. If the file doesn't exist, create it from the last-reported versions in your memory, then remove those version entries from your memory. If it doesn't exist and your memory has none, record current versions and report only what was released in the last 7 days.
 5. For pinned images, say whether the new release fits the pinned tag (arrives on the next pull) or needs a tag bump in the compose file. For :latest images, say it arrives on the next recreate.
 6. Flag breaking changes, required migrations, security fixes and config changes, one line each, with a link to the release notes. Don't guess at contents you couldn't read; say so instead.
-Format:
 
+Format:
 • If nothing new: one line, "Release watch: nothing new this week."
 • Otherwise: a one-line headline with the count, then one bullet per project: name, old -> new, why it matters (breaking / security / notable), link.
 • No preamble or sign-off.
