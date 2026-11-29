@@ -90,6 +90,12 @@ hermes_sandbox_packages: [openssh-client, curl, jq]
 hermes_container: { image: "{{ hermes_sandbox_image }}", cpu: 2, memory_mb: 2048, disk_mb: 20480 }
 hermes_container_volumes:
   - "{{ hermes_home }}/.ssh:/root/.ssh:ro"
+  # Job state, read-write. Scheduled jobs keep their own file here (one per
+  # job) instead of in Hermes memory: a file survives a memory reset, can be
+  # read without asking the agent, and is picked up by a backup of ~hermes.
+  # The Podman VM already shares all of /Users over virtio-fs, so no machine
+  # change is needed for this path to resolve inside the sandbox.
+  - "{{ hermes_home }}/.hermes-state:/state:rw"
 
 # Short SSH aliases for the agent (written to ~hermes/.ssh/config).
 # Each target runs setup-hermes-ro.sh from titan-manor-ops.

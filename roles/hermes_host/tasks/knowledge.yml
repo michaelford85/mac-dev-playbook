@@ -71,6 +71,69 @@
   when: not hermes_homelab_skill_locked
   changed_when: true
 
+# --- Job state -------------------------------------------------------------
+# Mounted into the sandbox at /state by hermes_container_volumes. 0700 because
+# it is the agent's own data; nothing else on the Mac reads it.
+- name: Create the job state directory.
+  ansible.builtin.file:
+    path: "{{ hermes_home }}/.hermes-state"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0700"
+  become: true
+
+# container_persistent is true, so a running sandbox keeps whatever mounts it
+# was created with: a new docker_volumes entry reaches the agent only after
+# the container is recreated. Rather than recreating on every config change,
+# find the ones that predate the mount and remove only those. The containers
+# are disposable — they run `sleep infinity`, and everything that persists is
+# a bind mount from the Mac — and the gateway makes a fresh one on next use.
+# Once a container has /state this finds nothing and never fires again.
+- name: List the agent's sandbox containers.
+  ansible.builtin.command:
+    cmd: /opt/homebrew/bin/podman ps -a --filter name=^hermes- --format {{ '{{' }}.Names{{ '}}' }}
+  register: hermes_sandbox_containers
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  become_user: "{{ hermes_user }}"
+  environment:
+    TMPDIR: "{{ hermes_podman_tmpdir }}"
+  when: hermes_terminal_backend == 'docker'
+
+- name: Find sandbox containers that predate the /state mount.
+  ansible.builtin.command:
+    cmd: >-
+      /opt/homebrew/bin/podman inspect {{ item }}
+      --format {{ '{{' }}range .Mounts{{ '}}' }}{{ '{{' }}.Destination{{ '}}' }} {{ '{{' }}end{{ '}}' }}
+  register: hermes_sandbox_mounts
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  loop: "{{ hermes_sandbox_containers.stdout_lines | default([]) }}"
+  become: true
+  become_user: "{{ hermes_user }}"
+  environment:
+    TMPDIR: "{{ hermes_podman_tmpdir }}"
+
+- name: Remove sandbox containers without the /state mount.
+  ansible.builtin.command:
+    cmd: "/opt/homebrew/bin/podman rm -f {{ item.item }}"
+  loop: "{{ hermes_sandbox_mounts.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item | default('?') }}"
+  when:
+    - item.stdout is defined
+    - "'/state' not in (item.stdout | default('')).split()"
+  changed_when: true
+  become: true
+  become_user: "{{ hermes_user }}"
+  environment:
+    TMPDIR: "{{ hermes_podman_tmpdir }}"
+  notify: Restart hermes gateway
+
 # SOUL.md is the persona Hermes ships. Keep the stock text and append only a
 # pointer, so a Hermes upgrade that rewrites the persona loses a marker block
 # we can re-add, not facts we would have to rewrite. The facts live in the
