@@ -351,12 +351,20 @@ silently lost.
 
 **The skill is locked.** `hermes curator lock titan-manor-homelab` makes
 `skill_manage`, `write_file`, `patch` and `terminal` all refuse to modify it, while
-Ansible's own writes still work. This is not belt-and-braces: the curator runs every
-7 days and archives a curation-eligible skill after 30 days unused, and a local skill
-like this one *is* eligible, where bundled and hub-installed skills are not. The lock
-is what stops your facts file being tidied away. Lock state is a per-skill flag in
-`skills/.usage.json`, which is how the role stays idempotent without re-running the
-command.
+Ansible's own writes still work. What that buys is protection from the *agent*: these
+are facts he is told to trust, so he should not be able to edit them into something
+else and then rely on them.
+
+It does **not** buy protection from the curator, because none is needed. `curator
+status` reports the skill as `unmanaged (no provenance marker)`, and unmanaged skills
+are "never auto-staled or archived" — the 7-day interval, the 14-day stale mark and the
+30-day archive apply to curator-*managed* skills, which a local skill becomes only if
+someone runs `hermes curator adopt`. So don't adopt it. If you ever do, the lock stops
+content changes but `status` is the thing to re-read, because adoption is what puts a
+skill on the archive clock.
+
+Lock state is a per-skill flag in `skills/.usage.json`, which is how the role stays
+idempotent without re-running the command.
 
 **Skills live under a category.** The path is `skills/<category>/<skill>/SKILL.md`, not
 `skills/<skill>/`. The whole tree is mounted read-only into the sandbox, so the agent
