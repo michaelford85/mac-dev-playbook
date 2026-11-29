@@ -44,9 +44,9 @@ memory:
 
 plugins:
   {{ hermes_memory_plugin_settings_key }}:
-{%- for key, value in (hermes_memory_store_settings | default({})) | dictsort %}
+{% for key, value in (hermes_memory_store_settings | default({})) | dictsort %}
     {{ key }}: {{ value | to_json }}
-{%- endfor %}
+{% endfor %}
 
 {% endif %}
 platforms:
