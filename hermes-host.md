@@ -156,12 +156,18 @@ The practical consequences are worth knowing:
   and its own launcher at `~/.local/bin/hermes`, so two installs share no interpreter,
   no package set and no cache. `/opt/homebrew` is shared and read-only; Lucius needs
   nothing from it.
-- **No port collision, by not opting in.** The gateway binds a TCP port only when the
-  API server is enabled (`API_SERVER_ENABLED`, default false, `127.0.0.1:8642`).
-  Neither agent's `.env` sets any `API_SERVER_*`, and nothing should: that is the one
-  thing two gateways on one Mac would fight over. The web dashboard is a separate
-  command that we never run as a daemon, and it is machine-level by design — one
-  dashboard serves the whole host.
+- **No port collision — but not for the reason the docs suggest.** Checked with
+  `lsof` on 2026-11-29, with both agents running: **each gateway binds one loopback
+  port**, in the ephemeral range and different for each (`127.0.0.1:62441` for
+  Alfred's, `:63552` for Lucius's). So "the gateway binds nothing unless the API
+  server is enabled" is wrong — it binds something regardless. What saves us is that
+  the port is assigned by the OS rather than fixed, so two gateways cannot contend
+  for it; the numbers change on every restart and are recorded here only as evidence.
+  The *fixed* port is the API server's `127.0.0.1:8642`, which is opt-in
+  (`API_SERVER_ENABLED`, default false). Neither agent's `.env` sets any
+  `API_SERVER_*`, and neither should: that is the one thing two gateways on one Mac
+  would genuinely fight over. The web dashboard is a separate command we never run as
+  a daemon, and it is machine-level by design — one dashboard serves the whole host.
 - **One agent per run.** `hermes_agent` is set in `hermes.config.yml` and selected
   with `-e`; because play `vars_files` outrank play `vars`, nothing *but* `-e`
   overrides it. The secret split enforces the same thing: each agent's service
@@ -259,6 +265,17 @@ agent's label and not a hardcoded one.
 
 The installer writes `SOUL.md` itself, so the persona gate passed rather than
 stopping the run, and the boundaries block appended below the stock Nous persona.
+
+Everything was then read back off the mini rather than taken from the run's own
+report. His `config.yaml` is **byte-identical to the harness render once the three
+Slack IDs are masked** — 55 lines, same digest on both sides — with no `terminal:`
+block, no `providers:` block, 18 disabled toolsets, `holographic` with
+`cron_writes: false`, home channel `briefing`, `_config_version: 54`. His `.env` holds
+exactly five keys and no `TERMINAL_*`, `API_SERVER_*` or `HERMES_API_TIMEOUT`. His
+`SOUL.md` is 1187 bytes: the stock Nous persona intact, with the boundaries block
+appended. `hermes config check` reports version 54 ✓ and `hermes memory status` shows
+`holographic (local) ← active`. His `cron/` exists with a ticker heartbeat and no
+`jobs.json` — he has no jobs until the proof job is created.
 
 **The gap: `/Users/hermes` is still `0755`.** macOS created it that way and nothing
 had closed it; `/Users/lucius` is `0700` because the `user` stage now sets it
