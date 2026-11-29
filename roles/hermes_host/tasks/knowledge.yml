@@ -21,12 +21,27 @@
   when: hermes_memory_provider | default('') | length > 0
 
 # stdin is closed and the task is bounded by async: `plugins install` fetches
-# third-party code and may want to confirm that, and a prompt with nowhere to
+# third-party code and asks to confirm that, and a prompt with nowhere to
 # read from would hang the agent stage rather than fail it. EOF plus a time
 # limit turns either into a visible failure.
+#
+# --yes-deps answers the Python dependency consent question. holographic
+# declares numpy>=1.26,<3 and snowballstemmer>=2.2,<4, and without this the
+# install refuses outright ("dependency install skipped (non-interactive)")
+# and leaves nothing behind. The flag exists for this case: its own help names
+# SSH automation and CI. The packages go into Hermes's runtime venv, which
+# Hermes owns and rebuilds, so they are installed through the agent rather
+# than with a pip task pointing at a path Hermes rewrites on update.
+#
+# --no-enable because `--enable` makes Hermes write plugins.enabled into
+# config.yaml, and config.yaml is this role's to write: the next run would
+# erase it. A memory provider does not need that entry — naming it in
+# memory.provider makes it a "provider-only record", which is how it loads.
 - name: Install the memory provider plugin.
   ansible.builtin.command:
-    cmd: "{{ hermes_home }}/.local/bin/hermes plugins install {{ hermes_memory_provider }}"
+    cmd: >-
+      {{ hermes_home }}/.local/bin/hermes plugins install
+      {{ hermes_memory_provider }} --yes-deps --no-enable
     stdin: ""
   become: true
   become_user: "{{ hermes_user }}"
