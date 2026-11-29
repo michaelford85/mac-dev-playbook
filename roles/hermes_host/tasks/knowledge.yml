@@ -2,6 +2,44 @@
 # Standing knowledge the agent loads, as opposed to the per-job prompts in
 # cron/jobs.json (which this playbook does not manage — see hermes-jobs/).
 
+# --- Agent-learned memory provider -----------------------------------------
+# Installed before the handlers are flushed below, so the gateway restarts
+# with the plugin already present rather than selecting a provider it has to
+# fetch at startup.
+- name: Check whether the memory provider plugin is installed.
+  ansible.builtin.command:
+    cmd: "{{ hermes_home }}/.local/bin/hermes plugins list"
+    stdin: ""
+  register: hermes_plugins_list
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  become_user: "{{ hermes_user }}"
+  environment:
+    HOME: "{{ hermes_home }}"
+  when: hermes_memory_provider | default('') | length > 0
+
+# stdin is closed and the task is bounded by async: `plugins install` fetches
+# third-party code and may want to confirm that, and a prompt with nowhere to
+# read from would hang the agent stage rather than fail it. EOF plus a time
+# limit turns either into a visible failure.
+- name: Install the memory provider plugin.
+  ansible.builtin.command:
+    cmd: "{{ hermes_home }}/.local/bin/hermes plugins install {{ hermes_memory_provider }}"
+    stdin: ""
+  become: true
+  become_user: "{{ hermes_user }}"
+  environment:
+    HOME: "{{ hermes_home }}"
+  when:
+    - hermes_memory_provider | default('') | length > 0
+    - hermes_memory_provider not in (hermes_plugins_list.stdout | default(''))
+  async: 300
+  poll: 10
+  changed_when: true
+  notify: Restart hermes gateway
+
 # Skills live under a CATEGORY directory: skills/<category>/<skill>/SKILL.md.
 # The whole skills tree is mounted read-only into the sandbox, so the agent
 # reads this file but cannot write it from a tool call.

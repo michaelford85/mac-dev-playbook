@@ -35,6 +35,20 @@ terminal:
 {% endfor %}
 {% endif %}
 
+{% if hermes_memory_provider | default('') | length > 0 %}
+# One external memory provider alongside the built-in MEMORY.md / USER.md.
+# A provider named here activates on its own: it is a "provider-only record"
+# and does not need a plugins.enabled entry.
+memory:
+  provider: {{ hermes_memory_provider }}
+
+plugins:
+  {{ hermes_memory_plugin_settings_key }}:
+{%- for key, value in (hermes_memory_store_settings | default({})) | dictsort %}
+    {{ key }}: {{ value | to_json }}
+{%- endfor %}
+
+{% endif %}
 platforms:
   slack:
     enabled: true

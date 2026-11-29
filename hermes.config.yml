@@ -54,6 +54,28 @@ hermes_slack_home_channel:
   user_id: "{{ hermes_slack_user_id }}"
   scope_id: "{{ hermes_slack_scope_id }}"
 
+# --- Agent-learned memory (Holographic) ---
+# Built-in memory (memories/MEMORY.md, memories/USER.md) is always on; this adds
+# one external provider alongside it. Holographic is a local fact store: one
+# SQLite file at ~hermes/.hermes/memory_store.db, keyword recall through FTS5,
+# no API key, no network and no model calls while embeddings and rerank stay off
+# (both are off by default and not set here). `hermes backup` already includes
+# the file. Set hermes_memory_provider to "" to go back to built-in only.
+#
+# Tier is community and the maintainer is a third party (itpartypattaya), not
+# Nous Research, despite the handoff from NousResearch/hermes-plugin-holographic
+# that the catalog still references. A memory provider loads in-process with the
+# agent's privileges. `hermes memory off` backs it out.
+hermes_memory_provider: holographic
+hermes_memory_plugin_settings_key: hermes-memory-store
+hermes_memory_store_settings:
+  # Scheduled jobs keep their state in /state (see hermes_container_volumes),
+  # which is the whole point of that mount: a file we can read without asking
+  # the agent and that a memory reset cannot take with it. Leaving cron_writes
+  # on would let a cron turn put job state back into the fact store by another
+  # route. Conversation writes memory; jobs write files.
+  cron_writes: false
+
 # --- Local model (Ollama) ---
 # Still installed and available as the "ollama" provider, but not the default.
 # Hermes needs at least 64k tokens of context for agentic work with tools.
