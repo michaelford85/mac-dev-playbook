@@ -15,6 +15,7 @@ _hermes_a: "{{ hermes_agents[hermes_agent] }}"
 hermes_user: "{{ _hermes_a.user }}"
 hermes_home: "{{ _hermes_a.home }}"
 hermes_account_comment: "{{ _hermes_a.account_comment }}"
+hermes_config_version: "{{ _hermes_a.config_version }}"
 hermes_gateway_label: "{{ _hermes_a.gateway_label }}"
 
 hermes_op_vault: "{{ _hermes_a.op_vault }}"

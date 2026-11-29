@@ -42,6 +42,7 @@ hermes_agents:
     user: hermes
     home: /Users/hermes
     account_comment: Hermes Agent
+    config_version: 54
     gateway_label: com.titanmanor.hermes-gateway
     op_vault: Hermes
     op_item: Hermes Agent
@@ -101,6 +102,94 @@ hermes_agents:
       name: oracle
       user_id: "{{ hermes_slack_user_id }}"
       scope_id: "{{ hermes_slack_scope_id }}"
+
+  # Lucius: the personal agent. Web only -- no terminal, no sandbox, no SSH, no
+  # Ollama, no skills and no job state at this stage. He shares the Mac mini
+  # with Alfred and nothing else: separate account, separate home, separate
+  # Slack app, separate 1Password vault read by its own service account,
+  # separate Anthropic key so Console usage splits per agent.
+  lucius:
+    user: lucius
+    home: /Users/lucius
+    account_comment: Lucius Agent
+    config_version: 54
+    gateway_label: com.titanmanor.lucius-gateway
+    op_vault: Lucius
+    op_item: Lucius Agent
+    model_provider: anthropic
+    model: claude-sonnet-5-5
+    # What he keeps: web (web_search + web_extract), memory, skills, cronjob,
+    # clarify, todo, session_search -- the stores Hermes needs to function, and
+    # nothing that executes or writes outside them.
+    #
+    # Only LEAF toolsets are named here, deliberately. Composites (coding,
+    # debugging, safe) expand to member toolsets, and `safe` contains the two
+    # web tools he exists for: naming a composite risks subtracting what we
+    # want to keep, while naming the leaves cannot. There is no MCP toolset to
+    # disable -- mcp-<server> entries appear per configured server and he has
+    # none, and `connections` below is what would let him add one.
+    #
+    # This is a deny list, so it is open by default: a toolset added in a
+    # future Hermes release is enabled until it is named here. An allow-list
+    # would fail closed, which is why `toolsets` exists below -- see the
+    # Two agents section of hermes-host.md for what still has to be verified
+    # before it can be used.
+    disabled_toolsets:
+      - terminal          # shell commands
+      - file              # read_file, write_file, patch, search_files
+      - browser           # browser automation
+      - code_execution    # runs Python that calls Hermes tools
+      - delegation        # spawns subagents
+      - connections       # connects app accounts and local MCP servers
+      - catalog           # plugin catalog and skills hub
+      - project           # desktop projects
+      - kanban            # multi-agent board
+      - computer_use      # desktop control
+      - desktop_ui        # actions on the desktop app
+      - tts               # text to speech
+      - image_gen         # text to image
+      - video_gen         # text and image to video
+      - video             # video_analyze
+      - vision            # vision_analyze
+      - x_search          # third-party X discovery
+      - context_engine    # whatever the active context-engine plugin adds
+    # Empty: nothing is written to config.yaml, so his tool restriction rests
+    # on disabled_toolsets alone until the allow-list key path is confirmed.
+    toolsets: []
+    # No terminal: block at all in his config.yaml. `local` is Hermes's default
+    # backend, so leaving the block out is not by itself a restriction -- the
+    # restriction is that the terminal TOOLSET is disabled above, and that no
+    # TERMINAL_* variable appears in his .env (every terminal: key has such an
+    # override).
+    terminal_backend: ''
+    sandbox: false
+    ollama: false
+    api_timeout: ''
+    container_volumes: []
+    # No sandbox means nowhere to mount /state into, and no job keeps state
+    # yet. A host-side state path for him is a later decision.
+    state_dir: false
+    ssh_hosts: []
+    skills: []
+    memory_provider: holographic
+    memory_plugin_settings_key: hermes-memory-store
+    memory_store_settings:
+      cron_writes: false
+    soul_marker: ansible-managed boundaries
+    soul_block: >-
+      You are the personal agent on this machine. You have no access to the
+      Titan Manor homelab -- no hosts, no monitors, no containers -- and you
+      must not try to obtain it: if a request needs the homelab, say that it is
+      Alfred's and stop. You never handle MongoDB work data of any kind,
+      including customers, internal documents and internal tools; decline and
+      say why. At this stage you are read-only: you answer, and you take no
+      action on anyone's behalf.
+    slack:
+      platform: slack
+      chat_id: "{{ lucius_slack_chat_id }}"
+      name: briefing
+      user_id: "{{ lucius_slack_user_id }}"
+      scope_id: "{{ lucius_slack_scope_id }}"
 
 # --- Agent-learned memory (Holographic) ---
 # Built-in memory (memories/MEMORY.md, memories/USER.md) is always on; the

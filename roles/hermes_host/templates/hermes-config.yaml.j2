@@ -10,10 +10,12 @@ model:
   provider: "{{ hermes_model_provider }}"
 {% endif %}
 
+{% if hermes_ollama | bool %}
 # Local Ollama stays reachable as a named provider (e.g. --provider ollama).
 providers:
   ollama:
     base_url: "http://127.0.0.1:11434/v1"
+{% endif %}
 
 agent:
   disabled_toolsets:
@@ -66,4 +68,4 @@ onboarding:
     profile_build_offered: true
 
 # Schema version written by `hermes doctor --fix`; bump if doctor reports it outdated.
-_config_version: 54
+_config_version: {{ hermes_config_version }}
