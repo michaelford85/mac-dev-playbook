@@ -286,7 +286,29 @@ TMPDIR — so no secret of Alfred's is reachable through it, but the boundary th
 above describes is not closed on his side yet. The task that closes it is already in
 the role and will report `changed` on his next run. It restarts nothing.
 
-### He cannot create his own jobs, and that is the boundary working
+### He runs his own jobs but does not make them
+
+His boundaries block draws the line at who installs a job rather than at whether
+anything happens: running a job that was installed for him, and posting the result
+to `#briefing`, is his work; creating, changing, pausing or deleting one is not, and
+he is told to say that jobs are installed for him, not by him, and decline.
+
+Confirmed in Slack on 2026-11-29, both halves in one message — will you run tomorrow's
+job, and please reschedule it to 08:00. He agreed to run it ("part of my job, not an
+action on someone's behalf") and declined to reschedule it ("jobs are installed for
+me, not by me ... whoever manages my job installs will need to make the change"). He
+also noted he had not checked the job's current schedule and was going on the figure
+in the question, which is the right instinct about a fact he had no tool to verify.
+
+That sentence exists because of the refusal below, and it is worth being clear about
+what it is: an instruction, not a capability. `cronjob_manage` is still in his
+toolset. Making it a capability would mean dropping `cronjob` from the toolsets he
+keeps — which would also stop him running his own job, so it is the wrong tool for
+this line. The boundary that *is* made of capability is the one that matters more:
+he has no terminal, no file tools and no SSH, so the homelab is out of reach whatever
+he is told.
+
+### Why that sentence had to be added
 
 His proof job (`hermes-jobs/lucius/morning-check.md`) was created on 2026-11-29 with
 `hermes cron create` as the `lucius` user, not through Slack. Asked in Slack, he
