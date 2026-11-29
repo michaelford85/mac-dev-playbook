@@ -1,13 +1,16 @@
 # Hermes Agent Host (Mac mini)
 
 `hermes-host.yml` turns the Mac mini into an always-on host for the
-[Hermes Agent](https://hermes-agent.nousresearch.com/docs). The agent is reached
-through Slack ("Alfred" in The Cave workspace) and runs its tool commands in a
-sandboxed Linux container.
+[Hermes Agent](https://hermes-agent.nousresearch.com/docs). It runs **two** agents,
+each reached through its own Slack app in The Cave workspace, each in its own macOS
+account: **Alfred**, the homelab agent, who runs tool commands in a sandboxed Linux
+container and reads infra01 over read-only SSH; and **Lucius**, the personal agent,
+who has web search and nothing else. One agent per run, selected with
+`-e hermes_agent=<name>` — see [Two agents](#two-agents).
 
 It is a separate playbook from `main.yml` on purpose. `main.yml` configures my own
 account (dotfiles, Dock, apps); this playbook configures a dedicated service account
-and its background services. Keeping them apart means a `main.yml` run never restarts
+per agent and its background services. Keeping them apart means a `main.yml` run never restarts
 the agent, and removing the agent means deleting this playbook and its role, with
 nothing in `main.yml` to unpick.
 
@@ -22,6 +25,8 @@ flowchart LR
   subgraph slack["Slack workspace: The Cave"]
     alfred["Alfred app<br/>Socket Mode + /hermes"]
     oracle["Home channel: oracle"]
+    lapp["Lucius app<br/>Socket Mode + /lucius"]
+    briefing["Home channel: briefing"]
   end
 
   subgraph cloud["Model provider"]
@@ -30,7 +35,7 @@ flowchart LR
 
   subgraph nuc["Ansible control node (NUC)"]
     playbook["mac-dev-playbook<br/>hermes-host.yml"]
-    op["1Password CLI<br/>service account, Hermes vault read-only"]
+    op["1Password CLI<br/>one service account per agent<br/>each reads only its own vault"]
   end
 
   subgraph mini["Mac mini, always on"]
@@ -43,6 +48,11 @@ flowchart LR
         sandbox["Tool sandbox container<br/>python:3.11-slim + ssh, curl, jq"]
       end
     end
+    subgraph luciususer["lucius user: hidden, non-admin, no login"]
+      lgateway["Lucius gateway<br/>LaunchDaemon"]
+      lcron["Scheduler<br/>morning-check 07:35 CT"]
+      lweb["Web search + extract<br/>the only tools he has"]
+    end
   end
 
   subgraph infra["infra01, Docker host"]
@@ -52,6 +62,7 @@ flowchart LR
   end
 
   alfred <--> you
+  lapp <--> you
   gateway -- "outbound WebSocket" --> alfred
   gateway -- "prompts + tool calls" --> anthropic
   gateway -.-> ollama
@@ -62,6 +73,11 @@ flowchart LR
   sandbox -- "ssh infra01 monitors" --> ro
   ro --> helpers
   helpers --> docker
+  lgateway -- "outbound WebSocket" --> lapp
+  lgateway -- "prompts + tool calls" --> anthropic
+  lcron --> lgateway
+  lgateway --> lweb
+  lgateway -- "posts results" --> briefing
   op -- "secrets at run time" --> playbook
   playbook -- "SSH + Ansible" --> mini
 ```
@@ -95,6 +111,121 @@ Reading that from the left:
   configuration, and secrets are read from 1Password at run time and rendered straight
   into the service account's `~/.hermes/.env`, so they are never committed to this repo
   and never pasted into a file by a person.
+
+---
+
+## Two agents
+
+The mini runs two agents. They share the hardware and nothing else.
+
+| | Alfred | Lucius |
+| --- | --- | --- |
+| Account | `hermes` | `lucius` |
+| Purpose | the homelab agent | the personal agent |
+| Slack app / command | Alfred, `/hermes` | Lucius, `/lucius` |
+| Home channel | `#oracle` | `#briefing` |
+| Gateway daemon | `com.titanmanor.hermes-gateway` | `com.titanmanor.lucius-gateway` |
+| Tools | terminal in a container sandbox, SSH to infra01, web, memory, skills, cron | web search and web extract, memory, skills, cron — nothing else |
+| Terminal sandbox | Podman VM, `python:3.11-slim` + ssh | none; no `terminal:` block in his config at all |
+| Reaches infra01 | yes, read-only through `hermes-ro` | **no**, and he is told not to try |
+| Local model | Ollama available as a named provider | none |
+| Job state | `~/.hermes-state` → `/state` in the sandbox | none yet; see below |
+| Skills | `titan-manor-homelab`, locked | none |
+| Secrets | 1Password vault `Hermes`, item `Hermes Agent` | vault `Lucius`, item `Lucius Agent` |
+| Anthropic key | its own | its own, so Console usage splits per agent |
+
+Look at the diagram above and note what is *missing* from Lucius: no edge to the
+sandbox, no edge to the SSH key, no edge to infra01. That absence is the design. He
+cannot reach the homelab because he has no tool that could, not because he is asked
+nicely — and his SOUL.md block tells him to say so and stop rather than look for a
+way round.
+
+### Why two accounts rather than two Hermes profiles
+
+Hermes has its own multi-instance mechanism — profiles, `hermes -p <name>`, several
+profiles under one Hermes home. We deliberately do not use it. A profile is a
+configuration boundary inside one UNIX account; two accounts are a kernel boundary.
+Each home is `0700`, so neither agent can read the other's `.env`, memories, sessions
+or skills even if a tool call tried. Hermes's own docs point the same way for keeping
+data apart: *"run each tenant's Hermes as a separate OS user"*.
+
+The practical consequences are worth knowing:
+
+- **Each agent gets its own everything.** Hermes carries its own Python and runtime
+  venv inside `$HERMES_HOME` (`~/.hermes/tools/python-…`, `~/.hermes/installs/…/venv`)
+  and its own launcher at `~/.local/bin/hermes`, so two installs share no interpreter,
+  no package set and no cache. `/opt/homebrew` is shared and read-only; Lucius needs
+  nothing from it.
+- **No port collision, by not opting in.** The gateway binds a TCP port only when the
+  API server is enabled (`API_SERVER_ENABLED`, default false, `127.0.0.1:8642`).
+  Neither agent's `.env` sets any `API_SERVER_*`, and nothing should: that is the one
+  thing two gateways on one Mac would fight over. The web dashboard is a separate
+  command that we never run as a daemon, and it is machine-level by design — one
+  dashboard serves the whole host.
+- **One agent per run.** `hermes_agent` is set in `hermes.config.yml` and selected
+  with `-e`; because play `vars_files` outrank play `vars`, nothing *but* `-e`
+  overrides it. The secret split enforces the same thing: each agent's service
+  account can read only its own vault, so a run with the wrong token fails at the
+  first lookup rather than writing the wrong secret.
+
+### Deploying each one
+
+Same subshell discipline as before, one token per subshell, and never two agents in
+one shell:
+
+```bash
+( read -rsp "Alfred token: " OP_SERVICE_ACCOUNT_TOKEN; echo; export OP_SERVICE_ACCOUNT_TOKEN
+  ansible-playbook hermes-host.yml --tags agent --diff )
+```
+
+```bash
+( read -rsp "Lucius token: " OP_SERVICE_ACCOUNT_TOKEN; echo; export OP_SERVICE_ACCOUNT_TOKEN
+  ansible-playbook hermes-host.yml -e hermes_agent=lucius --tags agent --diff )
+```
+
+Every run prints which agent it is configuring as its first task — agent, user,
+gateway label, vault, and whether it has a sandbox, Ollama, SSH hosts or skills.
+Read that line before you let the run continue; it is the cheapest guard against
+deploying the wrong agent.
+
+Inside Lucius's subshell, `op vault list` should print `Lucius` and nothing else.
+
+### What is host-level, and stays Alfred's
+
+Ollama and the Podman VM are installed once, and their LaunchDaemons name a fixed
+owner (`hermes_service_owner`) rather than whichever agent is being deployed. This
+matters more than it looks: both plists bake `UserName` and `HOME`, so had they
+followed the selected agent, deploying Lucius would have re-pointed them at an
+account with no VM and no model cache and reloaded them — taking out Alfred's
+sandbox, and with it every `ssh infra01` command the morning digest depends on.
+Power settings, the GPU wired limit and the Homebrew formulae are host-level too, and
+idempotent for either agent.
+
+### The one thing still open about Lucius's tools
+
+His restriction is a **deny list** (`agent.disabled_toolsets`, 18 leaf toolsets). That
+is open by default: a toolset added in a future Hermes release reaches him until it is
+named. An allow-list would fail closed, and his entry has an empty `toolsets` key
+waiting for one, but the Hermes docs only ever show an allow-list of *platform*
+toolsets (`hermes-cli`, `hermes-gateway`) or a `custom_toolsets:` bundle, never core
+names in a top-level list, and never say which side wins when both are set. Until the
+installed version answers that — `hermes tools`, and the source for
+`disabled_toolsets` / `custom_toolsets` / `platform_toolsets` — nothing is written to
+his `config.yaml` for it. After he is deployed, the check that matters is what he
+actually reports he can do, not what the config says.
+
+Related: omitting the `terminal:` block is not itself a restriction. `local` is the
+documented default backend, so the restriction is that the `terminal` *toolset* is
+disabled and that no `TERMINAL_*` variable appears in his `.env` — every key under
+`terminal:` has an environment override of that form.
+
+### Job state for Lucius
+
+He has none, on purpose: no job keeps state yet, and with no sandbox there is nothing
+to mount a `/state` into. Alfred's state directory works because the container maps it
+in. When Lucius gets a job that needs to remember something, the path is a fresh
+decision — a host-side directory his gateway writes directly, since his tools never
+run in a container — not a copy of Alfred's arrangement.
 
 ---
 
@@ -154,7 +285,10 @@ on its first run.
 
 | Layer | What it prevents |
 | --- | --- |
-| A dedicated `hermes` account: hidden, non-admin, no password, cannot log in at the login window | No route to the owner's Keychain, files, Dropbox, 1Password, browser profiles or SMB mounts. A compromised agent is confined to its own home directory. |
+| A dedicated account per agent (`hermes`, `lucius`): hidden, non-admin, no password, cannot log in at the login window | No route to the owner's Keychain, files, Dropbox, 1Password, browser profiles or SMB mounts. A compromised agent is confined to its own home directory. |
+| Each agent's home is `0700`, and each has its own Hermes install, `.env`, memories and skills | One agent cannot read the other's secrets, memory or job state. The boundary between them is the kernel's, not a setting inside one Hermes profile. |
+| One 1Password vault and service account per agent | Alfred's token cannot render Lucius's secrets or the reverse; a run with the wrong token fails at the first lookup instead of writing the wrong value. |
+| Lucius has no terminal, file, browser or delegation toolset, and no SSH key | The personal agent has no tool that could reach the homelab or write outside Hermes's own stores — a boundary made of absent capability, not of instructions. |
 | Tool commands run in a Podman sandbox container, never on macOS | A mistaken or destructive command hits a disposable Linux container. Nothing the model runs can write to the Mac's filesystem. |
 | Outward access is forced-command SSH only: `restrict`, `from=` pinned to the Mac mini, and a root-owned `authorized_keys` | The key can run only named status commands, only from this one host, and the account it belongs to cannot edit its own authorization. No shell, no port forwarding, no agent forwarding. |
 | Fixed, argument-free `sudo` helpers on the target host instead of Docker group membership | Membership of the `docker` group is root-equivalent, so the read-only account is kept out of it. The helpers take no arguments, so there is nothing to inject. |
@@ -229,20 +363,25 @@ mode, so every later task that runs as that user fails.
 | Tag | What it does |
 | --- | --- |
 | `power` | `pmset`: no sleep, display sleep 10 min, auto-restart after power loss, wake on LAN. Raises the GPU wired-memory limit (`iogpu.wired_limit_mb`) and installs a boot-time LaunchDaemon to reapply it, since `sysctl` does not persist |
-| `user` | A hidden, non-admin `hermes` account with no password. It cannot log in at the login window and has no access to my Keychain, Dropbox, 1Password, browser profiles or SMB mounts |
+| `user` | A hidden, non-admin account for the selected agent (`hermes`, or `lucius`), with no password and a `0700` home. It cannot log in at the login window and has no access to my Keychain, Dropbox, 1Password, browser profiles or SMB mounts — nor to the other agent's home |
 | `packages` | `ollama`, `podman` and the `docker` CLI, installed into my Homebrew (the binaries are world-executable, so `hermes` runs them without owning Homebrew) |
 | `ollama` | Ollama as a LaunchDaemon running as `hermes`, bound to localhost only, one model loaded at a time with a 5-minute keep-alive. Pulls the local model and creates a 64k-context alias of it |
-| `podman` | A Podman VM for `hermes`, started at boot by a LaunchDaemon. This is the sandbox for the agent's tool commands |
+| `podman` | A Podman VM for `hermes`, started at boot by a LaunchDaemon. This is the sandbox for Alfred's tool commands; it is host-level and stays his, and an agent whose entry sets `sandbox: false` skips this tag entirely |
 | `sandbox` | Builds `localhost/hermes-sandbox` in the Podman VM: `python:3.11-slim` plus `openssh-client`, `curl` and `jq`. Rebuilt only when its Containerfile changes |
-| `agent` | Installs Hermes as `hermes`, renders `~/.hermes/config.yaml` and `~/.hermes/.env` (secrets from 1Password), and runs the gateway as a LaunchDaemon |
-| `ssh` | Generates an ed25519 key for `hermes` and prints the public key, for read-only homelab access |
+| `agent` | Installs Hermes as the selected agent's user, renders its `~/.hermes/config.yaml` and `~/.hermes/.env` (secrets from that agent's 1Password vault), and runs its own gateway as a LaunchDaemon |
+| `ssh` | Generates an ed25519 key for the agent and prints the public key, for read-only homelab access. Skipped for an agent with no `ssh_hosts`, which is why Lucius has no `.ssh` directory at all |
 
-Every service is a **LaunchDaemon with `UserName` set to `hermes`**, not a LaunchAgent.
-LaunchAgents only run while their user is logged in, and `hermes` never logs in. This is
-also why the role does not use `hermes gateway install`, which writes a LaunchAgent.
+Every service is a **LaunchDaemon with `UserName` set to an agent's account**, not a
+LaunchAgent. LaunchAgents only run while their user is logged in, and neither agent ever
+logs in. This is also why the role does not use `hermes gateway install`, which writes a
+LaunchAgent. One gateway daemon per agent, named after it
+(`com.titanmanor.hermes-gateway`, `com.titanmanor.lucius-gateway`); `com.titanmanor.ollama`
+and `com.titanmanor.podman-machine` are host-level and name `hermes` whichever agent is
+being deployed.
 
-Settings live in `hermes.config.yml`. **`~/.hermes/config.yaml` on the mini is fully
-managed by Ansible**: anything changed with `hermes model`, `hermes setup` or a slash
+Settings live in `hermes.config.yml`: host-level values at the top level, and one entry
+per agent under `hermes_agents` (see [Two agents](#two-agents)). **Each agent's
+`~/.hermes/config.yaml` on the mini is fully managed by Ansible**: anything changed with `hermes model`, `hermes setup` or a slash
 command is overwritten on the next run. When Hermes writes a setting worth keeping (the
 Slack home channel, for example), move it into `hermes.config.yml` and the template. If
 the value identifies a person, a workspace or a host, keep the value itself in the
@@ -319,8 +458,10 @@ See [`hermes-jobs/`](hermes-jobs/).
 
 All three of those lists are about **commands**. Facts about the homelab — what
 `pihole` restarting at 07:00 means, which Pi-hole the `Pihole DNS` monitor actually
-watches — live in none of them. They are in the `titan-manor-homelab` skill, which the
-agent loads for any homelab question, including the ones no job prompt covers. See
+watches — live in none of them. They are in the `titan-manor-homelab` skill, which
+Alfred loads for any homelab question, including the ones no job prompt covers. All of
+this — the three lists, the skill, the commands — is Alfred's alone; Lucius has no
+homelab commands to name and no homelab facts to load. See
 [Knowledge and state](#knowledge-and-state) below; the rule of thumb is that a command
 name belongs in a job prompt and a fact belongs in the skill.
 
@@ -338,7 +479,7 @@ sudo -u hermes -H ssh -o StrictHostKeyChecking=accept-new hermes-ro@<host> help
 
 ## Knowledge and state
 
-Four places hold what the agent knows, and they have different owners. Putting
+Four places hold what **Alfred** knows, and they have different owners. Putting
 something in the wrong one is how a fact gets silently rewritten, or a baseline
 silently lost.
 
@@ -385,9 +526,17 @@ fresh one on next use. It is self-limiting — once a container has the mount, t
 finds nothing. The containers are disposable: they run `sleep infinity`, and everything
 that persists is a bind mount from the Mac.
 
-**SOUL.md keeps its stock text.** The role appends only a marker block pointing at the
-skill, so a Hermes upgrade that rewrites the persona costs one line to restore rather
-than a merge.
+**SOUL.md keeps its stock text.** The role appends only a marker block, so a Hermes
+upgrade that rewrites the persona costs one line to restore rather than a merge. Each
+agent has its own marker and its own block: Alfred's points at the homelab skill,
+Lucius's states the boundaries he must not cross.
+
+**Lucius has two of the four.** No skill and no `/state` (see Two agents), so what he
+knows is his own `memories/MEMORY.md` and `USER.md` plus his own Holographic store at
+`~lucius/.hermes/memory_store.db` — a separate file from Alfred's, under a separate
+account, with `cron_writes: false` for the same reason: conversation writes memory,
+jobs write files. Nothing he learns can reach Alfred's stores, and nothing Alfred
+learns reaches his.
 
 ---
 
