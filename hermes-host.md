@@ -317,6 +317,13 @@ are closed-world ("they are the only ones available"), so adding a command to th
 changes nothing for a job until that job's prompt names it.
 See [`hermes-jobs/`](hermes-jobs/).
 
+All three of those lists are about **commands**. Facts about the homelab — what
+`pihole` restarting at 07:00 means, which Pi-hole the `Pihole DNS` monitor actually
+watches — live in none of them. They are in the `titan-manor-homelab` skill, which the
+agent loads for any homelab question, including the ones no job prompt covers. See
+[Knowledge and state](#knowledge-and-state) below; the rule of thumb is that a command
+name belongs in a job prompt and a fact belongs in the skill.
+
 Adding a host is three steps: run `setup-hermes-ro.sh` on it, put its address in the
 gitignored `inventory` as a `macmini` group var (`hermes_<alias>_host`), then add a line
 to `hermes_ssh_hosts` referencing that variable. Addresses stay out of this repo because
@@ -326,6 +333,45 @@ aliases use `StrictHostKeyChecking yes`, so the sandbox never accepts a new key 
 ```bash
 sudo -u hermes -H ssh -o StrictHostKeyChecking=accept-new hermes-ro@<host> help
 ```
+
+---
+
+## Knowledge and state
+
+Four places hold what the agent knows, and they have different owners. Putting
+something in the wrong one is how a fact gets silently rewritten, or a baseline
+silently lost.
+
+| Where | Holds | Written by | Survives |
+| --- | --- | --- | --- |
+| `skills/homelab/titan-manor-homelab/SKILL.md` | standing facts: expected events, known-normal, how to read each command | **Ansible**, from this repo | everything; it is re-rendered on each run |
+| `.hermes-state/` → `/state` in the sandbox | job state, one file per job (`/state/release-watch.json`) | the agent, at run time | a memory reset, a gateway restart, a sandbox rebuild |
+| `memories/MEMORY.md`, `memories/USER.md` | whatever the agent chooses to remember | the agent | until the agent or `hermes memory reset` changes it |
+| Holographic (`memory_store.db`) | agent-learned facts, recalled by keyword | the agent | as above; local SQLite, no external service |
+
+**The skill is locked.** `hermes curator lock titan-manor-homelab` makes
+`skill_manage`, `write_file`, `patch` and `terminal` all refuse to modify it, while
+Ansible's own writes still work. This is not belt-and-braces: the curator runs every
+7 days and archives a curation-eligible skill after 30 days unused, and a local skill
+like this one *is* eligible, where bundled and hub-installed skills are not. The lock
+is what stops your facts file being tidied away. Lock state is a per-skill flag in
+`skills/.usage.json`, which is how the role stays idempotent without re-running the
+command.
+
+**Skills live under a category.** The path is `skills/<category>/<skill>/SKILL.md`, not
+`skills/<skill>/`. The whole tree is mounted read-only into the sandbox, so the agent
+reads the file but cannot write it from a tool call even before the lock.
+
+**`/state` needs the container recreated, once.** `container_persistent: true`, so a
+running sandbox keeps the mounts it was created with. The role inspects each `hermes-*`
+container and removes only those whose mount list lacks `/state`; the gateway builds a
+fresh one on next use. It is self-limiting — once a container has the mount, the task
+finds nothing. The containers are disposable: they run `sleep infinity`, and everything
+that persists is a bind mount from the Mac.
+
+**SOUL.md keeps its stock text.** The role appends only a marker block pointing at the
+skill, so a Hermes upgrade that rewrites the persona costs one line to restore rather
+than a merge.
 
 ---
 
