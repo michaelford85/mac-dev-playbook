@@ -2,6 +2,75 @@
 # Standing knowledge the agent loads, as opposed to the per-job prompts in
 # cron/jobs.json (which this playbook does not manage — see hermes-jobs/).
 
+# Skills live under a CATEGORY directory: skills/<category>/<skill>/SKILL.md.
+# The whole skills tree is mounted read-only into the sandbox, so the agent
+# reads this file but cannot write it from a tool call.
+- name: Create the homelab skill category.
+  ansible.builtin.file:
+    path: "{{ hermes_home }}/.hermes/skills/homelab"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0755"
+  become: true
+
+- name: Create the homelab skill directory.
+  ansible.builtin.file:
+    path: "{{ hermes_home }}/.hermes/skills/homelab/titan-manor-homelab"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0755"
+  become: true
+
+- name: Write the homelab facts skill.
+  ansible.builtin.template:
+    src: skills/homelab/titan-manor-homelab/SKILL.md
+    dest: "{{ hermes_home }}/.hermes/skills/homelab/titan-manor-homelab/SKILL.md"
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0644"
+  become: true
+  notify: Restart hermes gateway
+
+# The lock has to come after the gateway has seen the skill: `curator lock`
+# works on a skill Hermes knows about, and the prompt builder indexes the tree
+# on start. Flushing here restarts the gateway before the lock task below,
+# rather than at the end of the play.
+- name: Restart the gateway so it indexes the new skill before we lock it.
+  ansible.builtin.meta: flush_handlers
+
+# Lock state is a per-skill "locked" flag in skills/.usage.json (see
+# tools/skill_usage.py: is_locked / set_locked). Read it rather than running
+# `curator lock` unconditionally: the command is interactive-capable, and an
+# unconditional shell call in the agent stage would hang a run rather than
+# fail it. A skill with no record yet simply has no flag.
+- name: Read the skill usage file, which carries the lock flag.
+  ansible.builtin.slurp:
+    src: "{{ hermes_home }}/.hermes/skills/.usage.json"
+  register: hermes_skill_usage
+  become: true
+  failed_when: false
+  changed_when: false
+
+- name: Decide whether the homelab skill is already locked.
+  ansible.builtin.set_fact:
+    hermes_homelab_skill_locked: >-
+      {{ (hermes_skill_usage.content | default('') | b64decode | from_json)
+         .get('titan-manor-homelab', {})
+         .get('locked', false) | bool
+         if hermes_skill_usage.content is defined else false }}
+
+- name: Lock the homelab skill so the agent cannot rewrite its own facts.
+  ansible.builtin.command:
+    cmd: "{{ hermes_home }}/.local/bin/hermes curator lock titan-manor-homelab"
+  become: true
+  become_user: "{{ hermes_user }}"
+  environment:
+    HOME: "{{ hermes_home }}"
+  when: not hermes_homelab_skill_locked
+  changed_when: true
+
 # SOUL.md is the persona Hermes ships. Keep the stock text and append only a
 # pointer, so a Hermes upgrade that rewrites the persona loses a marker block
 # we can re-add, not facts we would have to rewrite. The facts live in the

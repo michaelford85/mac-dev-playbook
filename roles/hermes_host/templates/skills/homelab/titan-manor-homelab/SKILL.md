@@ -1,0 +1,45 @@
+---
+name: titan-manor-homelab
+description: Operating facts for the Titan Manor homelab (infra01, Uptime Kuma monitors, Docker containers, backups, schedules). Load before answering any question about homelab health, outages, monitors, containers or disk, and before interpreting hermes-ro command output.
+version: 1.0.0
+metadata:
+  hermes:
+    tags: [homelab, infra01, uptime-kuma]
+---
+
+# Titan Manor homelab: operating facts
+
+## Access
+- You reach infra01 only as `ssh infra01 <command>` (account hermes-ro, read-only). `ssh infra01 help` lists the allowed command names. Commands take no arguments.
+- You have no write, restart or cleanup commands and must never try to work around that. When something needs fixing, name the exact command for a human to run on infra01.
+- If a command fails or is denied, report that as a finding; don't guess the missing data.
+
+## Expected events (times America/Chicago)
+- Mondays ~02:30: the weekly homelab-backup job stops Jellyfin to back up its config. "Jellyfin Container Monitor" and "Jellyfin HTTP" go DOWN for 2-3 minutes, then recover. An Uptime Kuma maintenance window (Mondays 02:25-02:45) covers this, so from 2026-11-30 these show as MAINTENANCE.
+- Daily ~07:00: the primary Pi-hole on infra01 runs its gravity update and the `pihole` container restarts. A Pi-hole uptime of a few hours in the morning is normal.
+- Daily ~06:00: the same update runs against the backup Pi-hole (a Raspberry Pi Zero W on Wi-Fi). It is skipped when that Pi is unreachable.
+- Nightly: `rclone-media-backup` runs and exits. "Exited (0)" between runs is normal; any non-zero exit code is a problem.
+- Daily ~08:00: a push feeds the "Config Backup Freshness" monitor. After an Uptime Kuma restart this monitor can be missing from `monitors` until the next push.
+- Scheduled jobs of your own: morning-digest daily 07:30, release-watch Mondays 07:45.
+
+## Known-normal
+- `code-server` is declared as a compose project but not running (dormant by design).
+- `portainer` runs without a compose project declaring it.
+- Containers that show "Up" with no health status are fine.
+- Monitor naming: "Pihole DNS" and "Pihole HTTP" watch the BACKUP Pi-hole (Pi Zero W); "Pihole2 ..." monitors watch the PRIMARY Pi-hole on infra01. The backup is occasionally unreachable on Wi-Fi; when it is, say it's the backup and that primary DNS is unaffected (check the Pihole2 monitors).
+
+## Reading the commands
+- `monitors`: current status only, from Kuma's live metrics. A monitor appears only after a heartbeat in the current Kuma process.
+- `monitor-inventory`: every configured monitor, including paused ones. Compare it with `monitors` by exact name to find monitors missing from live status.
+- `monitor-events`: status changes for the last 7 days, newest first. MAINTENANCE entries are planned, not outages.
+- `image-drift`: two lists (declared images per compose project, then running containers). Compare them by IMAGE, not by name.
+- `container-logs`: log file SIZES only, not contents. You cannot see log contents, exit codes or OOM kills.
+- Disk: Docker on infra01 uses the containerd image store, so image bytes are under /var/lib/containerd and `disk-usage` won't attribute them to Docker; use `docker-df`. Only report reclaimable space a command actually shows. When root is tight, check `lvm`: if the volume group has unallocated space, extending the logical volume is usually the better fix than deleting files.
+
+## Job state
+- Scheduled jobs keep their state in files under /state (for example /state/release-watch.json). Read and write only the file your job names; don't keep job state in memory.
+
+## Explaining an outage
+1. Get the timeline from `monitor-events`.
+2. Compare it with "Expected events" above. If it matches, say it was expected and which job caused it.
+3. If it doesn't match, say what you can see (timing, which monitors, host uptime, other events at the same time) and what you can't, and name the human commands that would show the cause (for example `docker logs <container>`, `docker inspect <container>`, `journalctl -u docker`).
