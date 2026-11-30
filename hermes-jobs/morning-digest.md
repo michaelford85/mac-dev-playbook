@@ -12,30 +12,20 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job:** **this file is one bullet ahead, deliberately, since 2026-11-30.**
-  The known-normal bullet about the pihole container said "restarting" in the
-  singular; observation on 2026-11-29 showed it restarts twice in each gravity run,
-  and the homelab skill was corrected to match. The bullet below now says so, and the
-  live job's stored prompt does not — so a digest that reports two restarts as an
-  anomaly is possible until the job itself is updated through Hermes. Everything
-  below describes the state before that edit:
-- **Previously:** **in sync, apart from quote characters.** Pasted to Alfred and
-  verified on 2026-11-28 by reading the whole of `cron/jobs.json` back from the mini
-  and comparing this job's `prompt` field against the block below. Every word, line
-  and bullet matches; all sixteen command lines are present and the old `N/N`
-  all-clear format is gone. The one difference is that the live copy has **curly
-  quotes**: 4 apostrophes as `U+2019`, and 5 pairs of double quotes as `U+201C`/
-  `U+201D`. Something between the clipboard and Slack's stored message converted
-  them — the pasted text had none, and Alfred said he stored it as given rather than
-  normalising it, which is what he did to the Slack artifacts in `release-watch`.
-  So **compare these two texts with curly quotes folded to ASCII and the trailing
-  newline ignored**; on that basis they are equal, sha256 `04e261fc840e0bee…`, live
-  5239 bytes against 5212 tracked, and the 27-byte difference is exactly the 14
-  converted characters at +2 bytes each less the missing final newline. The quotes
-  are cosmetic — one of them, the closer of `“Exited (0)“`, even came out as an
-  opening quote — and nothing in the prompt depends on their shape. Re-paste only if
-  you want the bytes to match too, and expect the same conversion unless macOS smart
-  quotes are off.
+- **Live job:** **byte-identical, verified 2026-11-30.** The job's stored `prompt`
+  and the block below are the same 5391 characters, sha256 `9fa8e8ca676c22d8` on both
+  sides — no fold, no caveat. Updated with `hermes cron edit c9f482d726cc --prompt
+  "$(cat ...)"` as the `hermes` user, from a file staged on the mini, and read back by
+  slurping the whole of `cron/jobs.json` and comparing the field rather than trusting
+  the command's own report.
+- **The curly quotes are gone.** The earlier copy came in through Slack, which
+  converted 4 apostrophes to `U+2019` and 5 pairs of double quotes to `U+201C`/
+  `U+201D`, so the two texts could only be called equal with the quotes folded to
+  ASCII. Nothing in the prompt depended on their shape, but the comparison needed a
+  footnote every time. Passing the text as a file argument never touches a clipboard
+  or a message renderer, so there is nothing left to normalise. **Prefer `cron edit`
+  over pasting** for any change where the bytes matter — this is the same lesson the
+  `lucius/morning-check` job was created under.
 - **Job ID:** `c9f482d726cc`, read from the live `cron/jobs.json`.
 - **Schedule:** `30 7 * * *`, `America/Chicago`
 - **Delivery:** the home channel (`hermes_slack_home_channel` in `hermes.config.yml`)
