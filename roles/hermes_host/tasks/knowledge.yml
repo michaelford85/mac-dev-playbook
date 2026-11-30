@@ -171,11 +171,23 @@
     TMPDIR: "{{ hermes_podman_tmpdir }}"
   when: hermes_sandbox | bool
 
+# A Go --format template cannot survive the command module: its value held
+# spaces, the module splits argv on whitespace, and podman was handed
+# `--format {{range` plus two stray object names. It failed every time, rc 125
+# with no stdout, and failed_when: false turned that into "no mounts" -- so
+# this removed a healthy container and restarted the gateway on EVERY apply,
+# which is what it did on 2026-11-30 before the argv was printed out. Ask for
+# JSON through argv (no splitting, no brace escaping) and require rc 0 before
+# removing anything: not knowing the mounts is a reason to leave a container
+# alone, not to delete it.
 - name: Find sandbox containers that predate the /state mount.
   ansible.builtin.command:
-    cmd: >-
-      /opt/homebrew/bin/podman inspect {{ item }}
-      --format {{ '{{' }}range .Mounts{{ '}}' }}{{ '{{' }}.Destination{{ '}}' }} {{ '{{' }}end{{ '}}' }}
+    argv:
+      - /opt/homebrew/bin/podman
+      - inspect
+      - "{{ item }}"
+      - --format
+      - json
   register: hermes_sandbox_mounts
   changed_when: false
   failed_when: false
@@ -188,13 +200,20 @@
 
 - name: Remove sandbox containers without the /state mount.
   ansible.builtin.command:
-    cmd: "/opt/homebrew/bin/podman rm -f {{ item.item }}"
+    argv:
+      - /opt/homebrew/bin/podman
+      - rm
+      - -f
+      - "{{ item.item }}"
   loop: "{{ hermes_sandbox_mounts.results | default([]) }}"
   loop_control:
     label: "{{ item.item | default('?') }}"
   when:
-    - item.stdout is defined
-    - "'/state' not in (item.stdout | default('')).split()"
+    - item.rc is defined
+    - item.rc == 0
+    - >-
+      '/state' not in ((item.stdout | from_json | first).Mounts
+      | map(attribute='Destination') | list)
   changed_when: true
   become: true
   become_user: "{{ hermes_user }}"
