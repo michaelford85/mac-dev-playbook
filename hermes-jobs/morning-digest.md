@@ -12,7 +12,14 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job:** **in sync, apart from quote characters.** Pasted to Alfred and
+- **Live job:** **this file is one bullet ahead, deliberately, since 2026-11-30.**
+  The known-normal bullet about the pihole container said "restarting" in the
+  singular; observation on 2026-11-29 showed it restarts twice in each gravity run,
+  and the homelab skill was corrected to match. The bullet below now says so, and the
+  live job's stored prompt does not — so a digest that reports two restarts as an
+  anomaly is possible until the job itself is updated through Hermes. Everything
+  below describes the state before that edit:
+- **Previously:** **in sync, apart from quote characters.** Pasted to Alfred and
   verified on 2026-11-28 by reading the whole of `cron/jobs.json` back from the mini
   and comparing this job's `prompt` field against the block below. Every word, line
   and bullet matches; all sixteen command lines are present and the old `N/N`
@@ -85,7 +92,7 @@ Report problems only:
 
 Known-normal, do not report:
 
-• pihole restarting each morning (daily gravity update), so a Pi-hole uptime of a few hours is expected.
+• The pihole container restarting during the ~07:00 gravity update. It restarts TWICE in that run -- once before the update, and again after the query database is flushed -- so two restarts, and a Pi-hole uptime of a few hours in the morning, are both normal. That is the PRIMARY Pi-hole on infra01; the backup Pi-hole is a separate device and is not a container here.
 • rclone-media-backup showing "Exited (0)": it is a scheduled job. Exited with a non-zero code IS a problem.
 • Containers with no health status: "Up" with no health status is fine.
 • code-server declared in image-drift but absent from its running list: it is dormant by design.
