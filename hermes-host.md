@@ -375,6 +375,19 @@ container on next use. What it cost was a gateway restart nobody asked for, on a
 nobody chose — and the two claims in this document that depended on the task working,
 both corrected above.
 
+**Proved on a real container the same day.** Asking Alfred in Slack for `uname -a && id
+&& ls -la /state` rebuilt the sandbox — Linux `aarch64`, `uid=0(root)`, and `/state`
+holding `release-watch.json` at 1337 bytes, timestamped 13:46 UTC, which is 07:46
+Central: that morning's release-watch writing through the mount. `ssh infra01 help`
+returned the full forced-command menu from inside the container, so `0700` on `~hermes`
+leaves the bind-mounted key working.
+
+The agent stage was then re-run against that container: **`ok=23 changed=0`**, the
+inspect succeeded, the removal skipped, and the gateway stayed on the PID the previous
+run had given it. In an apply run `skipping` is unambiguous — a `command` task runs
+unless its `when` is false — so the guard saw `/state` and chose to leave the container
+alone, which is the thing it had never once done before.
+
 ### He runs his own jobs but does not make them
 
 His boundaries block draws the line at who installs a job rather than at whether
@@ -556,7 +569,9 @@ mode, so every later task that runs as that user fails.
 - **Never put a Go `--format` template in `command:`.** Its value contains spaces, the
   module splits argv on whitespace, and the tool receives the fragments as separate
   arguments. Use `argv:` with `--format json` and parse the JSON. The symptom is a task
-  that looks right and has never worked.
+  that looks right and has never worked. The same braces break an ad-hoc `-a` for a
+  second reason — Ansible templates the argument string first, and `{{range .Mounts}}`
+  is a Jinja syntax error — so `--format json` is the answer there too.
 - **A `command` that may delete something must not be `failed_when: false`.** Turning a
   failure into empty output turns "I could not find out" into "there is nothing there",
   which is the condition for deleting. Gate the destructive step on `rc == 0`.
