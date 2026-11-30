@@ -277,14 +277,103 @@ appended. `hermes config check` reports version 54 ✓ and `hermes memory status
 `holographic (local) ← active`. His `cron/` exists with a ticker heartbeat and no
 `jobs.json` — he has no jobs until the proof job is created.
 
-**The gap: `/Users/hermes` is still `0755`.** macOS created it that way and nothing
-had closed it; `/Users/lucius` is `0700` because the `user` stage now sets it
-explicitly. So until Alfred's next run, the `lucius` account can list and traverse
+**The gap it exposed: `/Users/hermes` was still `0755`.** macOS created it that way
+and nothing had closed it; `/Users/lucius` is `0700` because the `user` stage now sets
+it explicitly. So between the two deploys, the `lucius` account could list and traverse
 `~hermes`. Every directory this role creates under there is `0700` in its own right —
 `.hermes`, `.ssh`, `.hermes-state`, `.hermes-sandbox`, `Library/Logs`, the Podman
-TMPDIR — so no secret of Alfred's is reachable through it, but the boundary the table
-above describes is not closed on his side yet. The task that closes it is already in
-the role and will report `changed` on his next run. It restarts nothing.
+TMPDIR — so no secret of Alfred's was reachable through it, but the boundary the table
+above describes was not closed on his side. Closed on 2026-11-30 by the run below. I
+also wrote here that the task "restarts nothing", which is true of that task and was
+not true of the run: see what else fired.
+
+### Proving the refactor on Alfred
+
+The refactor's whole claim was that Alfred does not change, so on 2026-11-30 — after
+Monday's digest, release-watch and Lucius's first `morning-check` had all run — he was
+re-run through the refactored role with `-e hermes_agent=alfred --tags user,agent
+--check --diff`. `ok=22 changed=1 skipped=5`, and the one change was the mode on
+`/Users/hermes`, `0755` → `0700`. Every `skipping` was accounted for: the Podman socket
+wait does not support check mode, the persona gate skipped because `SOUL.md` exists,
+Holographic is already installed, the skill is already locked, and the container
+removal is a `command`, which check mode skips.
+
+Those tags cover four of the six task files the refactor touched. **`ollama` and
+`podman` were left out on purpose, and check mode is the reason.** A `command` task in
+check mode is skipped but still registers an *empty* `stdout` — not an undefined one,
+which is what I had assumed — so `podman.yml`'s "no machines, initialise one" and
+`ollama.yml`'s "model not in the list, pull it" both evaluate true and report as
+would-run. That is an artefact of the dry run, not a finding: those stages take their
+idempotence from command output, and a dry run throws that output away.
+
+So they were proved by comparison instead. The three LaunchDaemon plists were slurped
+off the mini and diffed against what the refactored role renders today:
+
+| plist | live | render | |
+| --- | --- | --- | --- |
+| `com.titanmanor.ollama` | 1156 B | 1156 B | identical, `4385be472c882979` |
+| `com.titanmanor.podman-machine` | 1075 B | 1075 B | identical, `b7a7ee15bc875faf` |
+| `com.titanmanor.hermes-gateway` | 1209 B | 1209 B | identical, `4935b7d7e9a002b4` |
+
+Both the ollama and podman plists still carry `UserName: hermes` and
+`HOME: /Users/hermes`: for `agent=alfred`, `hermes_user` and `hermes_service_owner`
+resolve to the same string, so replacing one with the other in those two files is a
+rename that cannot move a byte. That is the change which, written the other way round,
+would have re-pointed both daemons at an account with no VM and no model cache.
+
+Alfred's four fingerprints were identical either side of the check run, and his gateway
+stayed **PID 20838**:
+
+| | |
+| --- | --- |
+| `cron/jobs.json` | `792b9f157db33dae` |
+| `config.yaml` | `c3d0b65570762072` |
+| `SOUL.md` | `e4431c900640f7b8` |
+| `skills/homelab/titan-manor-homelab/SKILL.md` | `3150e56a3ab31f6c` |
+
+`jobs.json` hashes differently from the value recorded on 2026-11-29 because the gateway
+rewrites it as jobs run. A hash of that file is only meaningful either side of one run.
+
+The apply, minutes later, came back `ok=25 changed=3` — not the `changed=1` the check
+run predicted. `/Users/hermes` is `0700`, all four fingerprints are unchanged, and
+Lucius's gateway is still PID 26084. The other two changes are the subject of the next
+section.
+
+### The guard that removed a healthy container
+
+In check mode the container-removal task prints `skipping` whether or not its `when`
+matched, because the `command` module skips either way — so the check run could not say
+what an apply would do. Asked directly, the live container `hermes-459db486` had
+eighteen mounts including `/root/.ssh`, `/state` and `/workspace`, so the prediction was
+that the task would leave it alone.
+
+It removed it, notified the restart handler, and Alfred's gateway went from PID 20838 to
+**35690**. The reason was in the argv, once it was printed rather than reasoned about:
+
+```
+[inspect] [hermes-459db486] [--format] [{{range] [.Mounts}}{{.Destination}}] [{{end}}]
+```
+
+The `--format` value contained two spaces and the `command` module splits argv on
+whitespace. `podman` was handed `--format {{range`, plus `.Mounts}}{{.Destination}}` and
+`{{end}}` as two further object names. It failed every time — rc 125, no stdout — and
+`failed_when: false` turned that failure into "this container has no mounts", which is
+the condition for deleting it. **The task had never once done what it was written to
+do.** It removed a container on every apply of the agent stage, and the `changed` it
+reported on 2026-11-29, which I read as a container that genuinely predated the mount,
+was this same bug.
+
+The fix asks for JSON through `argv` — no splitting, no brace escaping — and gates the
+removal on `rc == 0`, so not knowing a container's mounts is a reason to leave it alone
+rather than to delete it. Checked offline against every shape the result can take:
+`/state` present → keep; `/state` absent → remove; `rc 125` → keep; no mounts at all →
+remove.
+
+Nothing was lost. The containers are disposable, `/state` is a bind mount that lives on
+the Mac, `~hermes/.hermes-state` was intact afterwards, and the gateway builds a fresh
+container on next use. What it cost was a gateway restart nobody asked for, on a schedule
+nobody chose — and the two claims in this document that depended on the task working,
+both corrected above.
 
 ### He runs his own jobs but does not make them
 
@@ -395,7 +484,7 @@ on its first run.
 | Layer | What it prevents |
 | --- | --- |
 | A dedicated account per agent (`hermes`, `lucius`): hidden, non-admin, no password, cannot log in at the login window | No route to the owner's Keychain, files, Dropbox, 1Password, browser profiles or SMB mounts. A compromised agent is confined to its own home directory. |
-| Each agent's home is `0700`, and each has its own Hermes install, `.env`, memories and skills | One agent cannot read the other's secrets, memory or job state. The boundary between them is the kernel's, not a setting inside one Hermes profile. **Not yet true of `~hermes`** — see below. |
+| Each agent's home is `0700`, and each has its own Hermes install, `.env`, memories and skills | One agent cannot read the other's secrets, memory or job state. The boundary between them is the kernel's, not a setting inside one Hermes profile. True of both homes since 2026-11-30 — see below. |
 | One 1Password vault and service account per agent | Alfred's token cannot render Lucius's secrets or the reverse; a run with the wrong token fails at the first lookup instead of writing the wrong value. |
 | Lucius has no terminal, file, browser or delegation toolset, and no SSH key | The personal agent has no tool that could reach the homelab or write outside Hermes's own stores — a boundary made of absent capability, not of instructions. |
 | Tool commands run in a Podman sandbox container, never on macOS | A mistaken or destructive command hits a disposable Linux container. Nothing the model runs can write to the Mac's filesystem. |
@@ -464,6 +553,17 @@ mode, so every later task that runs as that user fails.
 - **Reload plists rather than restarting them.** `launchctl kickstart` and the launchd
   module's `restarted` state reuse launchd's cached copy of the plist, so new environment
   variables are silently ignored. Unload and load instead.
+- **Never put a Go `--format` template in `command:`.** Its value contains spaces, the
+  module splits argv on whitespace, and the tool receives the fragments as separate
+  arguments. Use `argv:` with `--format json` and parse the JSON. The symptom is a task
+  that looks right and has never worked.
+- **A `command` that may delete something must not be `failed_when: false`.** Turning a
+  failure into empty output turns "I could not find out" into "there is nothing there",
+  which is the condition for deleting. Gate the destructive step on `rc == 0`.
+- **Check mode cannot judge a `command`-driven stage.** The module is skipped but still
+  registers an empty `stdout`, so conditions that read it flip, and `skipping` on a task
+  tells you nothing about whether its `when` matched. Where a dry run cannot answer,
+  compare the rendered artefact against the live one instead.
 
 ---
 
@@ -631,9 +731,13 @@ cannot see a dotfile; ask for `ls -la`, or check from the Mac.
 **`/state` needs the container recreated, once.** `container_persistent: true`, so a
 running sandbox keeps the mounts it was created with. The role inspects each `hermes-*`
 container and removes only those whose mount list lacks `/state`; the gateway builds a
-fresh one on next use. It is self-limiting — once a container has the mount, the task
-finds nothing. The containers are disposable: they run `sleep infinity`, and everything
-that persists is a bind mount from the Mac.
+fresh one on next use. The containers are disposable: they run `sleep infinity`, and
+everything that persists is a bind mount from the Mac.
+
+I described this as self-limiting — once a container has the mount, the task finds
+nothing. It was not, for a reason that had nothing to do with mounts: see "The guard
+that removed a healthy container" below. Since the fix on 2026-11-30 the description
+is accurate.
 
 **SOUL.md keeps its stock text.** The role appends only a marker block, so a Hermes
 upgrade that rewrites the persona costs one line to restore rather than a merge. Each
