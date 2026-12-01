@@ -12,8 +12,9 @@ under version control.
 - **Live job:** **in sync, exactly.** Created 2026-12-01 with `hermes cron create` as
   the `lucius` user, from a file staged on the mini and checksum-verified on arrival,
   then read back by slurping the whole of `cron/jobs.json` and comparing this job's
-  `prompt` field against the block below in full: byte-for-byte identical, 1405 bytes,
-  sha256 `3036f00eb8d22140…`. `morning-check` in the same file was untouched (412
+  `prompt` field against the block below in full. Rewritten 2026-12-01 after the first
+  run (see below) and read back the same way: byte-for-byte identical, 1890 bytes,
+  sha256 `e053c802dddb937c…`, replacing the original 1405-byte `3036f00e…`. `morning-check` in the same file was untouched (412
   bytes, `fc89ed2d3f57a6e3`). The CLI rather than a Slack paste, for the reason
   `morning-check` records: Slack's renderer ate a newline from that prompt before it
   ever reached him.
@@ -108,6 +109,11 @@ arithmetic, not by bad luck.
 The underlying cause is still that Dependabot alerts are not enabled on the four
 repositories. Enabling them is what makes section 4 return data; the prompt changes
 are what stop a refusal costing everything else.
+
+**The rewrite held.** The run at 11:15 added **no** `list_dependabot_alerts` errors and
+**no** breaker trips: both totals in the gateway log are still 8 and 11, exactly the
+counts the 11:01 run left behind. Whatever section 4 did this time, it did not spend
+the report getting there.
 
 ## Dependencies, read rather than guessed
 
