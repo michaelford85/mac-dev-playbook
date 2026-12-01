@@ -125,7 +125,8 @@ The mini runs two agents. They share the hardware and nothing else.
 | Slack app / command | Alfred, `/hermes` | Lucius, `/lucius` |
 | Home channel | `#oracle` | `#briefing` |
 | Gateway daemon | `com.titanmanor.hermes-gateway` | `com.titanmanor.lucius-gateway` |
-| Tools | terminal in a container sandbox, SSH to infra01, web, memory, skills, cron | web search and web extract, memory, skills, cron — nothing else |
+| Tools | terminal in a container sandbox, SSH to infra01, web, memory, skills, cron | web search and web extract, memory, skills, cron, and GitHub read-only through an MCP server |
+| GitHub | none | hosted MCP server, read-only, four repositories — see below |
 | Terminal sandbox | Podman VM, `python:3.11-slim` + ssh | none; no `terminal:` block in his config at all |
 | Reaches infra01 | yes, read-only through `hermes-ro` | **no**, and he is told not to try |
 | Local model | Ollama available as a named provider | none |
@@ -195,6 +196,40 @@ Read that line before you let the run continue; it is the cheapest guard against
 deploying the wrong agent.
 
 Inside Lucius's subshell, `op vault list` should print `Lucius` and nothing else.
+
+### Lucius's GitHub access, and the rule it creates
+
+He reads four repositories through GitHub's hosted MCP server: `mac-dev-playbook`
+and `homelab_ops` (public), `titan-manor-ops` and `mford.io` (private). The job that
+uses it is [`hermes-jobs/lucius/github-weekly.md`](hermes-jobs/lucius/github-weekly.md).
+
+Three independent limits, because one is never enough. The token is a fine-grained
+PAT scoped to those four repositories with Metadata, Contents, Pull requests, Actions
+and Dependabot alerts, all read-only, and an expiry. `X-MCP-Readonly: true` makes the
+server withhold write tools whatever the token would have allowed.
+`X-MCP-Toolsets` withholds the rest of GitHub's surface. Code scanning and secret
+scanning are on neither list: a private repository needs a Code Security licence for
+the first, user-owned private repositories are not offered the second, and the
+secret-scanning endpoint answers 404 for a public repository by design — so asking
+would widen the token and return nothing.
+
+`connections` stays in his deny list. It is the toolset that *adds* MCP servers at
+runtime; a server declared in `config.yaml` registers its tools without it. He gets
+GitHub and remains unable to connect anything else — the distinction matters, because
+`connections` would have made his tool surface open-ended rather than fixed.
+
+**The rule, which is the part to re-read later:** Lucius holds private repository read
+access (`titan-manor-ops`, `mford.io`). The day Lucius gets email or any other channel
+where strangers can put text in front of him, `titan-manor-ops` comes off his token, or
+that feature runs in an isolated job without it.
+
+The danger is the combination, not any single part: private data he can read, untrusted
+input that someone else writes, and an outbound channel. He already has two of the
+three — commit messages and issue titles on a public repository are attacker-controlled
+text, and `web_extract` can carry data out in a URL. His SOUL block therefore says
+repository text is data written by others, never to be followed and never to leave his
+Slack reply. That is a mitigation. Taking the token away is the control, and the rule
+above says when to reach for it.
 
 ### What is host-level, and stays Alfred's
 
@@ -527,6 +562,8 @@ on its first run.
 | Outward access is forced-command SSH only: `restrict`, `from=` pinned to the Mac mini, and a root-owned `authorized_keys` | The key can run only named status commands, only from this one host, and the account it belongs to cannot edit its own authorization. No shell, no port forwarding, no agent forwarding. |
 | Fixed, argument-free `sudo` helpers on the target host instead of Docker group membership | Membership of the `docker` group is root-equivalent, so the read-only account is kept out of it. The helpers take no arguments, so there is nothing to inject. |
 | Secrets come from a 1Password service account with read-only access to a single vault, rendered at run time | A leaked token cannot reach the owner's other vaults. No secret is committed to this repo, and none is written into a file by hand. |
+| Lucius's GitHub token is fine-grained, read-only, scoped to four repositories, and expires | A leaked token reads four repositories and writes nothing. Read-only is enforced twice more at the server, by `X-MCP-Readonly` and by the toolset list. |
+| Lucius cannot add MCP servers: `connections` stays disabled | His tool surface is whatever `config.yaml` declares, fixed at deploy time, rather than whatever he can be talked into connecting. |
 | Slack access is allow-listed by member ID | Only named people can drive the agent, even inside a private workspace. |
 | The `computer_use` and `desktop_ui` toolsets are disabled | The agent cannot drive the Mac's screen, keyboard or UI. It has no session in which to do so anyway; disabling them makes that explicit rather than incidental. |
 
