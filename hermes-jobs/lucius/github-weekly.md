@@ -14,8 +14,8 @@ under version control.
   then read back by slurping the whole of `cron/jobs.json` and comparing this job's
   `prompt` field against the block below in full. Rewritten 2026-12-01 after the first
   run and corrected again after the second (both below), read back the same way each
-  time: byte-for-byte identical, **2632 bytes, sha256 `21ec366f1ff2da59…`**, after
-  1890-byte `e053c802…` and the original 1405-byte `3036f00e…`. `morning-check` in the same file was untouched (412
+  time: byte-for-byte identical, **2975 bytes, sha256 `e058dc1ea4bd34e5…`**, after
+  2632-byte `21ec366f…`, 1890-byte `e053c802…` and the original 1405-byte `3036f00e…`. `morning-check` in the same file was untouched (412
   bytes, `fc89ed2d3f57a6e3`). The CLI rather than a Slack paste, for the reason
   `morning-check` records: Slack's renderer ate a newline from that prompt before it
   ever reached him.
@@ -159,6 +159,10 @@ round number. Sections 1 and 3 repeat it in their own terms. The caveat he wrote
 himself is what made this findable — he reported the limit rather than the comfortable
 summary, which is the same habit that caught the guessed repository paths a run
 earlier.
+
+Installed and run at 11:46, the fourth manual run. The log totals are still 8 and 11,
+unmoved since the first run: four runs in, every Dependabot error and every circuit
+breaker trip in that log still belongs to the one run that had no tool rules.
 
 ## Dependencies, read rather than guessed
 
