@@ -13,8 +13,9 @@ under version control.
   the `lucius` user, from a file staged on the mini and checksum-verified on arrival,
   then read back by slurping the whole of `cron/jobs.json` and comparing this job's
   `prompt` field against the block below in full. Rewritten 2026-12-01 after the first
-  run (see below) and read back the same way: byte-for-byte identical, 1890 bytes,
-  sha256 `e053c802dddb937c…`, replacing the original 1405-byte `3036f00e…`. `morning-check` in the same file was untouched (412
+  run and corrected again after the second (both below), read back the same way each
+  time: byte-for-byte identical, **2632 bytes, sha256 `21ec366f1ff2da59…`**, after
+  1890-byte `e053c802…` and the original 1405-byte `3036f00e…`. `morning-check` in the same file was untouched (412
   bytes, `fc89ed2d3f57a6e3`). The CLI rather than a Slack paste, for the reason
   `morning-check` records: Slack's renderer ate a newline from that prompt before it
   ever reached him.
@@ -139,6 +140,10 @@ defect in the prompt, not in him.
 card with the commit body, turning one screen into four. The prompt now says one line
 per item and never to quote a commit body. The unfurling itself is a Slack channel
 setting, not something a prompt can control.
+
+The third run, at 11:32, added no `list_dependabot_alerts` errors and no breaker trips
+either: both totals are still 8 and 11, where the first run left them. Three runs in,
+the only entries in that log belong to the run that had no tool rules.
 
 ## Dependencies, read rather than guessed
 
