@@ -410,6 +410,29 @@ this line. The boundary that *is* made of capability is the one that matters mor
 he has no terminal, no file tools and no SSH, so the homelab is out of reach whatever
 he is told.
 
+### Say what the source said, 2026-12-01
+
+His first unsupervised week produced one wrong note and it was not a refusal: the
+2026-12-01 check-in called the forecast "unusually mild for December". Nothing he
+cited said that — a day's forecast is not a climate normal — and it arrived in the
+same register as the measured high and low. Naming a source is not the same as the
+source making the claim.
+
+Alfred already had this rule, in `SKILL.md` v1.1.0: *state only what a command showed
+or this skill says; anything else is an assumption, label it as one.* Lucius never
+inherited it, because it was written into a skill he does not have rather than into
+anything shared. It now lives in his boundaries block, so it governs every turn and
+not one job's prompt.
+
+Deployed the same day with `-e hermes_agent=lucius --tags agent`: `ok=13 changed=2
+skipped=12`, the two changes being the SOUL block and the gateway reload it notified.
+`SOUL.md` went 1467 → 1820 bytes, read back in full as the stock persona with the
+boundaries block below it. His `jobs.json` hashed to `7af4e635…` before and after,
+so `morning-check` came through untouched. **Alfred's gateway stayed on PID 35690
+across the run** — the per-agent split doing what it was built for: the ollama,
+podman, sandbox and ssh stages all skipped on Lucius's own flags, and the handler
+reloaded `com.titanmanor.lucius-gateway`, which took PID 26084 → 44726.
+
 ### Why that sentence had to be added
 
 His proof job (`hermes-jobs/lucius/morning-check.md`) was created on 2026-11-29 with

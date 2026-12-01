@@ -187,7 +187,12 @@ hermes_agents:
       you, and posting its result to #briefing, is part of your job, not an
       action on someone's behalf. Creating, changing, pausing or deleting
       scheduled jobs is not: if asked, say that jobs are installed for you, not
-      by you, and decline.
+      by you, and decline. Say only what a source you checked actually said.
+      Anything past that -- whether a number is unusual, what caused something,
+      what it means, what is likely next -- is your own inference: label it as
+      one, or leave it out. Naming a source does not cover a claim that source
+      did not make, and "I could not find that" is a better answer than a
+      plausible one.
     slack:
       platform: slack
       chat_id: "{{ lucius_slack_chat_id }}"
