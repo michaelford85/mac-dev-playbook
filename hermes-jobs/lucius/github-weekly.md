@@ -9,9 +9,18 @@ as the `lucius` user) and change this file in the same commit.
 This file is the tracked source of truth for the prompt, because the live copy is not
 under version control.
 
-- **Live job:** not yet created. This file is written first, and the job is installed
-  from it with the CLI, as `lucius/morning-check` was — see that file for why the CLI
-  beats a Slack paste when the bytes matter.
+- **Live job:** **in sync, exactly.** Created 2026-12-01 with `hermes cron create` as
+  the `lucius` user, from a file staged on the mini and checksum-verified on arrival,
+  then read back by slurping the whole of `cron/jobs.json` and comparing this job's
+  `prompt` field against the block below in full: byte-for-byte identical, 1405 bytes,
+  sha256 `3036f00eb8d22140…`. `morning-check` in the same file was untouched (412
+  bytes, `fc89ed2d3f57a6e3`). The CLI rather than a Slack paste, for the reason
+  `morning-check` records: Slack's renderer ate a newline from that prompt before it
+  ever reached him.
+- **Job ID:** `0773152019d2`, from the creation output and confirmed in
+  `hermes cron list`.
+- **`enabled_toolsets` is null**, so the job inherits his config: the deny list and
+  the `github` MCP server apply to it exactly as they do to a chat turn.
 - **Schedule:** Mondays `0 8 * * 1`, `America/Chicago`. Twenty-five minutes after
   Alfred's digest and Lucius's own morning check, so three model-using turns never
   land in the same minute on one Mac.
