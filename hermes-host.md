@@ -205,7 +205,9 @@ uses it is [`hermes-jobs/lucius/github-weekly.md`](hermes-jobs/lucius/github-wee
 
 Three independent limits, because one is never enough. The token is a fine-grained
 PAT scoped to those four repositories with Metadata, Contents, Pull requests, Actions
-and Dependabot alerts, all read-only, and an expiry. `X-MCP-Readonly: true` makes the
+and Dependabot alerts, all read-only. It has **no expiry**, chosen deliberately over a
+token that would stop a Monday summary without warning, which makes revocation manual
+— see the job file for how. `X-MCP-Readonly: true` makes the
 server withhold write tools whatever the token would have allowed.
 `X-MCP-Toolsets` withholds the rest of GitHub's surface. Code scanning and secret
 scanning are on neither list: a private repository needs a Code Security licence for
@@ -562,7 +564,7 @@ on its first run.
 | Outward access is forced-command SSH only: `restrict`, `from=` pinned to the Mac mini, and a root-owned `authorized_keys` | The key can run only named status commands, only from this one host, and the account it belongs to cannot edit its own authorization. No shell, no port forwarding, no agent forwarding. |
 | Fixed, argument-free `sudo` helpers on the target host instead of Docker group membership | Membership of the `docker` group is root-equivalent, so the read-only account is kept out of it. The helpers take no arguments, so there is nothing to inject. |
 | Secrets come from a 1Password service account with read-only access to a single vault, rendered at run time | A leaked token cannot reach the owner's other vaults. No secret is committed to this repo, and none is written into a file by hand. |
-| Lucius's GitHub token is fine-grained, read-only, scoped to four repositories, and expires | A leaked token reads four repositories and writes nothing. Read-only is enforced twice more at the server, by `X-MCP-Readonly` and by the toolset list. |
+| Lucius's GitHub token is fine-grained, read-only and scoped to four repositories | A leaked token reads four repositories and writes nothing. Read-only is enforced twice more at the server, by `X-MCP-Readonly` and by the toolset list. The token does not expire, so this layer never ends on its own: revoking it is a deliberate act, and the rule below says when to take it. |
 | Lucius cannot add MCP servers: `connections` stays disabled | His tool surface is whatever `config.yaml` declares, fixed at deploy time, rather than whatever he can be talked into connecting. |
 | Slack access is allow-listed by member ID | Only named people can drive the agent, even inside a private workspace. |
 | The `computer_use` and `desktop_ui` toolsets are disabled | The agent cannot drive the Mac's screen, keyboard or UI. It has no session in which to do so anyway; disabling them makes that explicit rather than incidental. |

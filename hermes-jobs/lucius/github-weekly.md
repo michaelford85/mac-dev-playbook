@@ -29,11 +29,19 @@ his `mcp_servers` block with `X-MCP-Readonly: true` and
 on the mini for it: `which npx node go docker podman` as `lucius` returns nothing, and
 the local binary would need a Go toolchain in an account with no terminal.
 
-The token is a fine-grained PAT scoped to exactly four repositories, read-only, with
-an expiry, in the `Lucius` 1Password vault as field `github_pat`. Permissions:
+The token is a fine-grained PAT named `lucius-github-weekly`, scoped to exactly those
+four repositories, in the `Lucius` 1Password vault as field `github_pat`. Permissions:
 **Metadata**, **Contents**, **Pull requests**, **Actions**, **Dependabot alerts** —
-all Read-only, and Metadata is what makes the two private repositories reachable at
-all.
+all Read-only. Metadata carries GitHub's `Required` badge and is set by the form
+itself; it is what makes the two private repositories reachable at all.
+
+**It has no expiry, deliberately**, chosen on 2026-12-01 over a dated token that would
+stop a Monday summary without warning. Accept what that costs: every other control
+here limits what a leaked token could do, and an expiry is the only one that would
+ever end it. **Revocation is manual** — github.com → Settings → Developer settings →
+Fine-grained tokens → `lucius-github-weekly` → Delete, then clear `github_pat` from
+the vault. That is also the mechanism the rule below depends on, so it is worth
+knowing before the day it is needed rather than after.
 
 **Code scanning and secret scanning are deliberately absent**, from both the token and
 the toolsets. GitHub's own docs settle it: code scanning on a private repository needs
