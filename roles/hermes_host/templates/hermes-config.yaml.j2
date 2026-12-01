@@ -53,6 +53,32 @@ plugins:
 {% endfor %}
 
 {% endif %}
+{% if hermes_mcp_servers | length > 0 %}
+# MCP servers. Secrets are NOT written here: ${VAR} is resolved by Hermes at
+# connect time from ~/.hermes/.env, and mcp_servers is the one block its
+# credential scan skips, because a server's env is what it is meant to get.
+mcp_servers:
+{% for name, server in hermes_mcp_servers | dictsort %}
+  {{ name }}:
+{% if server.url is defined %}
+    url: "{{ server.url }}"
+{% endif %}
+{% if server.headers is defined %}
+    headers:
+{% for hkey, hval in server.headers | dictsort %}
+      {{ hkey }}: "{{ hval }}"
+{% endfor %}
+{% endif %}
+{% if server.tools is defined %}
+    tools:
+      include:
+{% for tool in server.tools.include %}
+        - {{ tool }}
+{% endfor %}
+{% endif %}
+{% endfor %}
+
+{% endif %}
 platforms:
   slack:
     enabled: true

@@ -1,0 +1,16 @@
+# Passed with -e, which outranks the playbook's vars_files (precedence 14 beats
+# play vars 12 -- the reason the first harness run still hit 1Password).
+hermes_secrets:
+  slack_bot_token: DUMMY-BOT-TOKEN
+  slack_app_token: DUMMY-APP-TOKEN
+  slack_allowed_users: DUMMY-ALLOWED-USERS
+  anthropic_api_key: DUMMY-ANTHROPIC-KEY
+hermes_extra_secrets:
+  github_pat: DUMMY-GITHUB-PAT
+hermes_slack_chat_id: C_DUMMY_ALFRED
+hermes_slack_user_id: U_DUMMY_USER
+hermes_slack_scope_id: T_DUMMY_SCOPE
+lucius_slack_chat_id: C_DUMMY_LUCIUS
+lucius_slack_user_id: U_DUMMY_USER
+lucius_slack_scope_id: T_DUMMY_SCOPE
+hermes_infra01_host: infra01.invalid

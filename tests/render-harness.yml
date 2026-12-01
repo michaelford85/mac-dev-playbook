@@ -1,0 +1,60 @@
+---
+# Offline render of one agent's templates, with dummy secrets and dummy
+# inventory values. Run by ANSIBLE itself, so trim_blocks/lstrip_blocks match
+# production exactly -- an offline jinja2.Environment() would not.
+- name: Render an agent's templates with dummy secrets.
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  vars_files:
+    - ../hermes.config.yml
+  vars:
+    hermes_agent: "{{ render_agent | default('alfred') }}"
+    out_dir: "{{ render_out | mandatory }}"
+    # Play vars outrank vars_files, so these replace the 1Password lookups.
+    hermes_secrets:
+      slack_bot_token: DUMMY-BOT-TOKEN
+      slack_app_token: DUMMY-APP-TOKEN
+      slack_allowed_users: DUMMY-ALLOWED-USERS
+      anthropic_api_key: DUMMY-ANTHROPIC-KEY
+    hermes_extra_secrets:
+      github_pat: DUMMY-GITHUB-PAT
+    # Gitignored inventory values.
+    hermes_slack_chat_id: C_DUMMY_ALFRED
+    hermes_slack_user_id: U_DUMMY_USER
+    hermes_slack_scope_id: T_DUMMY_SCOPE
+    lucius_slack_chat_id: C_DUMMY_LUCIUS
+    lucius_slack_user_id: U_DUMMY_USER
+    lucius_slack_scope_id: T_DUMMY_SCOPE
+    hermes_infra01_host: infra01.invalid
+  tasks:
+    - name: Load the role's per-agent resolution.
+      ansible.builtin.include_vars:
+        file: ../roles/hermes_host/vars/main.yml
+
+    - name: Make the output directory.
+      ansible.builtin.file:
+        path: "{{ out_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Render every template this agent would get.
+      ansible.builtin.template:
+        src: "../roles/hermes_host/templates/{{ item }}"
+        dest: "{{ out_dir }}/{{ item | basename | regex_replace('\\.j2$', '') }}"
+        mode: "0600"
+      loop:
+        - hermes-config.yaml.j2
+        - hermes.env.j2
+        - com.titanmanor.hermes-gateway.plist.j2
+        - com.titanmanor.ollama.plist.j2
+        - com.titanmanor.podman-machine.plist.j2
+        - com.titanmanor.gpu-wired-limit.plist.j2
+        - Containerfile.j2
+        - skills/homelab/titan-manor-homelab/SKILL.md
+
+    - name: Record the SOUL block, which is a var and not a template.
+      ansible.builtin.copy:
+        content: "{{ hermes_soul_block }}\n"
+        dest: "{{ out_dir }}/SOUL-block.txt"
+        mode: "0600"

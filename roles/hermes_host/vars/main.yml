@@ -24,6 +24,10 @@ hermes_op_item: "{{ _hermes_a.op_item }}"
 hermes_model_provider: "{{ _hermes_a.model_provider }}"
 hermes_model: "{{ _hermes_a.model }}"
 hermes_disabled_toolsets: "{{ _hermes_a.disabled_toolsets | default([]) }}"
+hermes_mcp_servers: "{{ _hermes_a.mcp_servers | default({}) }}"
+# Secret fields BEYOND the four every agent has. Named per agent so the
+# lookup for one is never attempted against another agent's vault.
+hermes_extra_secret_fields: "{{ _hermes_a.secret_fields | default([]) }}"
 hermes_toolsets: "{{ _hermes_a.toolsets | default([]) }}"
 
 # '' means no terminal: block at all in config.yaml.

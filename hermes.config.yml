@@ -280,3 +280,14 @@ hermes_secrets:
   slack_app_token: "{{ lookup('community.general.onepassword', hermes_op_item, field='slack_app_token', vault=hermes_op_vault) }}"
   slack_allowed_users: "{{ lookup('community.general.onepassword', hermes_op_item, field='slack_allowed_users', vault=hermes_op_vault) }}"
   anthropic_api_key: "{{ lookup('community.general.onepassword', hermes_op_item, field='anthropic_api_key', vault=hermes_op_vault) }}"
+
+# Secrets only some agents have. The lookup sits INSIDE a Jinja conditional, so
+# it is never evaluated for an agent whose secret_fields does not name it:
+# Alfred's vault has no github_pat, and an unconditional lookup here would fail
+# his run the moment this key existed. Jinja's if/else short-circuits, which is
+# what makes that true rather than merely tidy.
+hermes_extra_secrets:
+  github_pat: >-
+    {{ lookup('community.general.onepassword', hermes_op_item,
+    field='github_pat', vault=hermes_op_vault)
+    if 'github_pat' in hermes_extra_secret_fields else '' }}
