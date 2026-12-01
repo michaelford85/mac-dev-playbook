@@ -9,8 +9,11 @@
   vars_files:
     - ../hermes.config.yml
   vars:
-    hermes_agent: "{{ render_agent | default('alfred') }}"
     out_dir: "{{ render_out | mandatory }}"
+    # NOTE: pick the agent with `-e hermes_agent=lucius`, NOT a play var.
+    # hermes.config.yml sets hermes_agent: alfred and reaches this play through
+    # vars_files, which outranks play vars -- a play var here would be ignored
+    # and you would silently render Alfred twice. Extra vars outrank both.
     # Play vars outrank vars_files, so these replace the 1Password lookups.
     hermes_secrets:
       slack_bot_token: DUMMY-BOT-TOKEN
