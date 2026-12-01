@@ -12,11 +12,15 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job:** **in sync.** The `/state` prompt was pasted on 2026-11-29 and the
-  whole of `cron/jobs.json` read back from the mini: this job's `prompt` field is
-  character-for-character the block below, 1891 bytes, sha256 `da155d5484ec…`. Next
-  run Monday 2026-11-30 07:45 America/Chicago, schedule, delivery and toolsets
-  unchanged.
+- **Live job:** **in sync, exactly.** Updated 2026-12-01 with
+  `hermes cron edit 73405f89aa44 --prompt "$(cat ...)"` as the `hermes` user, from a
+  file staged on the mini and checksum-verified on arrival, then read back by
+  slurping the whole of `cron/jobs.json` and comparing this job's `prompt` field
+  against the block below in full: byte-for-byte identical, 2281 bytes, sha256
+  `c72b367310ab8f5d…`. Schedule (`45 7 * * 1`), timezone, `enabled: true` and
+  `enabled_toolsets: null` all unchanged by the edit; `morning-digest` in the same
+  file was untouched (5475 bytes, sha256 `9fa8e8ca676c22d8`). Before this the stored
+  prompt was the 1891-byte version pasted on 2026-11-29, sha256 `da155d5484ec…`.
   Alfred normalised what Slack had mangled before storing it, and one of those
   corrections mattered: Slack curled the quotes inside the JSON example, and
   `{“<project>”: …}` is not valid JSON, so the job would have written a file nothing
@@ -67,7 +71,7 @@ You are producing the Titan Manor weekly release watch.
 1. Find what's running on infra01 with `ssh infra01 image-drift` and `ssh infra01 containers` (the only commands to use; don't try others). Note each image and its tag. Some are pinned (e.g. jellyfin/jellyfin:12.4, jacobalberty/unifi:v10.0, louislam/uptime-kuma:2, ghcr.io/tronbyt/server:2); others use :latest.
 2. Also track these, which don't run on infra01: Hermes Agent (Nous Research), Podman, Ollama, Home Assistant, AWTRIX 3 firmware.
 3. For each project, use web search and page extraction on its official release source (GitHub releases or the project's own release notes) to find stable releases. Ignore betas, release candidates and nightlies.
-4. Keep the latest version you've reported for each project in /state/release-watch.json, as {"<project>": {"version": "<version>", "reported": "<YYYY-MM-DD>"}}. Read it before checking releases; only report releases newer than what it records; then write the updated file. If the file doesn't exist, create it from the last-reported versions in your memory, then remove those version entries from your memory. If it doesn't exist and your memory has none, record current versions and report only what was released in the last 7 days.
+4. Keep the latest version you've reported for each project in /state/release-watch.json, as {"<project>": {"version": "<version>", "reported": "<YYYY-MM-DD>"}}. Read it before checking releases; only report releases newer than what it records; then write the updated file. If the file doesn't exist, create it from the last-reported versions in your memory, then remove those version entries from your memory. If it doesn't exist and your memory has none, record current versions and report only what was released in the last 7 days. Read the file with `cat /state/release-watch.json` and write it with one redirection, for example `printf '%s' '<the whole JSON>' > /state/release-watch.json`. Do not pass a script to an interpreter (`python3 -c`, `sh -c`, `node -e`, or any other -c/-e flag): this job runs with nobody present to approve a command, and Hermes blocks those, so the state file would silently not be written.
 5. For pinned images, say whether the new release fits the pinned tag (arrives on the next pull) or needs a tag bump in the compose file. For :latest images, say it arrives on the next recreate.
 6. Flag breaking changes, required migrations, security fixes and config changes, one line each, with a link to the release notes. Don't guess at contents you couldn't read; say so instead.
 
@@ -110,7 +114,22 @@ be reported again.
 
 ## Notes on the prompt as written
 
-One thing to be aware of, not changed above:
+Two things to be aware of:
+
+- **Step 4 names how to read and write the file, as of 2026-12-01.** The
+  2026-11-30 run tried to write the state file by passing a script to an
+  interpreter and was refused: `BLOCKED: Command flagged as dangerous (script
+  execution via -e/-c flag) but cron jobs run without a user present to approve
+  it`, logged at 07:46:07 in `~hermes/Library/Logs/hermes-gateway.log`. **No state
+  was lost:** `~hermes/.hermes-state/release-watch.json` is 1337 bytes with an mtime
+  of 2026-11-30 07:46, so he found another way to write it inside the same minute,
+  and every entry still reads `"reported": "2026-11-28"` — the 22 baselines are
+  intact. What the block cost was a turn, not the file. It is still worth fixing,
+  because nothing outside the log says it happened: the run reported `ok`, and
+  `hermes cron incidents` says "No cron failure incidents recorded." The guard is
+  right — an unattended agent should not be running arbitrary scripts — so the
+  prompt now names two commands that do the job without one. `cat` and a
+  redirection are both in reach of the terminal tool inside the sandbox.
 
 - **Step 1's parenthesis is the same closed-world instruction `morning-digest` uses.**
   That is deliberate and should stay, but it means adding a command to the `hermes-ro`
