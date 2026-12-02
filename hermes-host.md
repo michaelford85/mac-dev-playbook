@@ -208,29 +208,50 @@ two warnings it did write are a SIGTERM shutdown-context line from the kickstart
 the log and is unrelated. `cron/jobs.json` still `ebac7692…` with both jobs and their
 `enabled_toolsets: null` intact; `config.yaml` still `2ed0b262…`.
 
-Alfred's app was read the same way on 2026-12-02 and has **14** of the 16. His gateway
+Alfred's app was read the same way on 2026-12-02 and had **14** of the 16. His gateway
 log carries no mpim warning, and that silence turns out to be *correct* rather than a
 false negative: he holds both `im:history` and `mpim:history`, so the condition the
 adapter checks is genuinely false. Group DMs already reach him.
 
-What he is missing is a different pair:
+What he was missing was a different pair:
 
 - **`groups:read`** — and he *does* have `groups:history`, which is the odd half of the
   two. He could read messages in a private channel he was added to but could not
   resolve its name, topic or membership. `#oracle` is public (`is_private: false`), so
-  this costs nothing today, on the same terms as Lucius's `#briefing`.
+  it cost nothing at the time, on the same terms as Lucius's `#briefing`.
 - **`reactions:read`** — no `reaction_added` / `reaction_removed` events.
 
 Neither produces a warning, which is the same lesson a second time: the adapter's check
 covers one pair and nothing else, so the only way to know is to read `x-oauth-scopes`
 and diff it. Both agents' apps had silent gaps, and they were not the same gaps.
 
-Not fixed. Nothing he is asked to do needs either scope, and closing them means another
-reinstall — Lucius's `xoxb-` token survived his, but that is one observation and not a
-guarantee, so it is a token to re-check for no gain today. The reason to close them is
-the day `#oracle` goes private or something starts reacting to his messages — at which
-point it fails silently, the way these do. His bot events have not been read either: a
-bot token cannot list them, for his app any more than for Lucius's.
+**Fixed 2026-12-02**, the same day and by the same route: both scopes added by hand,
+the bot event list brought up to the seven, then **Reinstall to Workspace**. `auth.test`
+with the unchanged token out of `.env` returns all 16. **Both agents' apps now grant the
+same 16 scopes**, which is the state the playbook assumes and the state to compare
+against after any future Hermes upgrade.
+
+The grant was checked functionally as well as by header: `conversations.list` with
+`types=private_channel` returns `ok: true`, where before `groups:read` it would have
+failed `missing_scope`. He is in no private channel today, so the list is empty — the
+point is that the call is now permitted rather than refused.
+
+His `xoxb-` token did not rotate either. That is now **two** scope-only reinstalls that
+re-granted the existing token rather than issuing a new one. Still an observation and
+not a documented guarantee, but a more confident one; keep checking it against
+1Password after a reinstall rather than skipping the step.
+
+No gateway restart. Unlike Lucius, Alfred had no warning cached once per process to
+clear, and scopes attach to the token server-side, so his running gateway picked them
+up without one: pid **55447** across the whole change, `config.yaml` `c3d0b655…`,
+`cron/jobs.json` `442d900a…`, `SKILL.md` `c1790be2…` still `"locked": true`. Whether an
+established Socket Mode connection begins receiving a *newly subscribed event type*
+without reconnecting was not established — it did not need to be, since nothing he does
+turns on reaction events today. If that ever matters, restart him first rather than
+assume.
+
+Neither agent's bot events have been read: a bot token cannot list them. Both apps'
+event lists are confirmed only by eye, from the Slack UI at the time of the change.
 
 ### Why two accounts rather than two Hermes profiles
 
@@ -472,6 +493,19 @@ either gateway log about toolsets.
 adds should appear as *disabled* without anyone touching the config; that is the
 allow-list doing its job. Never run bare `hermes tools` as a check — it is the
 interactive picker and it **writes** `platform_toolsets`.
+
+Check the **Slack scopes** on the same occasion, for both agents. An upgrade can add a
+scope to Hermes's own expected list (`hermes_cli/slack_cli.py`, `bot_scopes`), and an
+app that predates it simply will not have it — with no warning unless it happens to be
+`mpim:history`. Diff the installed list against what the token actually grants:
+
+```
+hermes slack manifest            # read ONLY, for the expected scopes -- never paste it
+curl -sD- -o/dev/null -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
+  https://slack.com/api/auth.test | grep -i x-oauth-scopes
+```
+
+As of 2026-12-02 both apps grant the same 16, which is the baseline to compare against.
 
 ### First deploy, and the gap it exposed
 
