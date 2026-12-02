@@ -368,6 +368,15 @@ him the one toolset the job depends on, and the labelling rule is still holding.
 Alfred was untouched throughout: `config.yaml` `c3d0b65570762072`, `cron/jobs.json`
 `12d5c6987367da79`, gateway **PID 35690**, all unchanged across the run.
 
+**`cronjob` removed the same day,** `ok=13 changed=2 skipped=12` again, `config.yaml`
+`e1acb20a035f7e26` → `2ed0b262879a27a9` and the gateway **54921 → 56298**. The live
+resolved set lost exactly `cronjob` on both platforms and gained nothing, leaving
+`web`, `memory`, `skills`, `session_search`, `todo`, `clarify` and the `github`
+server; `cronjob` now prints as *disabled* in both listings. `.env` and
+`cron/jobs.json` unchanged, both jobs still present with `enabled_toolsets: null`,
+Alfred untouched on all three hashes and still **PID 55447**, and still no line in
+either gateway log about toolsets.
+
 **After every Hermes upgrade,** run `hermes tools list --platform slack` and
 `hermes tools list --platform cron` as the `lucius` user. A toolset the new version
 adds should appear as *disabled* without anyone touching the config; that is the
