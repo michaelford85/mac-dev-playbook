@@ -1,7 +1,7 @@
 ---
 name: titan-manor-homelab
 description: Operating facts for the Titan Manor homelab (infra01, Uptime Kuma monitors, Docker containers, backups, schedules). Load before answering any question about homelab health, outages, monitors, containers or disk, and before interpreting hermes-ro command output.
-version: 1.1.0
+version: 1.2.0
 metadata:
   hermes:
     tags: [homelab, infra01, uptime-kuma]
@@ -25,7 +25,6 @@ metadata:
 - Scheduled jobs of your own: morning-digest daily 07:30, release-watch Mondays 07:45.
 
 ## Known-normal
-- `code-server` is declared as a compose project but not running (dormant by design).
 - `portainer` runs without a compose project declaring it.
 - Containers that show "Up" with no health status are fine.
 - Both Pi-holes wipe their query history on every daily update (intentional), so their dashboards and query counts only cover the time since that morning's run.

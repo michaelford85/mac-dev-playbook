@@ -12,12 +12,23 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job:** **byte-identical, verified 2026-11-30.** The job's stored `prompt`
-  and the block below are the same 5391 characters, sha256 `9fa8e8ca676c22d8` on both
-  sides — no fold, no caveat. Updated with `hermes cron edit c9f482d726cc --prompt
-  "$(cat ...)"` as the `hermes` user, from a file staged on the mini, and read back by
-  slurping the whole of `cron/jobs.json` and comparing the field rather than trusting
-  the command's own report.
+- **Live job: NOT in sync as of 2026-12-02.** The block below is 5294 characters,
+  sha256 `17b504b4ce0c1e22`; the live job still stores the previous 5391 characters,
+  sha256 `9fa8e8ca676c22d8`, which was byte-identical to this file until the
+  code-server bullet was removed. The difference is that one line and nothing else.
+  Sync it with `hermes cron edit c9f482d726cc --prompt "$(cat ...)"` as the `hermes`
+  user, from a file staged on the mini, then read it back by slurping the whole of
+  `cron/jobs.json` and comparing the field rather than trusting the command's own
+  report — and record the new hash here. **An `--tags agent` run does not do this:**
+  the role writes `config.yaml` and `.env`, and the gateway owns `jobs.json`.
+- **Why the bullet went:** on 2026-12-02 the dormant `~/docker/code-server` compose
+  project on infra01 was archived to `~/docker/_archived/`, with no container and no
+  volumes. `ssh infra01 image-drift` was checked the same day and no longer declares
+  it: eleven declared projects, none of them code-server. So the known-normal line
+  described a state that no longer exists, and a line telling the agent to ignore
+  something it can no longer see is a line that can only mislead later. The
+  `portainer` bullet stays — it is still in the running list with no project
+  declaring it.
 - **The curly quotes are gone.** The earlier copy came in through Slack, which
   converted 4 apostrophes to `U+2019` and 5 pairs of double quotes to `U+201C`/
   `U+201D`, so the two texts could only be called equal with the quotes folded to
@@ -85,7 +96,6 @@ Known-normal, do not report:
 • The pihole container restarting during the ~07:00 gravity update. It restarts TWICE in that run -- once before the update, and again after the query database is flushed -- so two restarts, and a Pi-hole uptime of a few hours in the morning, are both normal. That is the PRIMARY Pi-hole on infra01; the backup Pi-hole is a separate device and is not a container here.
 • rclone-media-backup showing "Exited (0)": it is a scheduled job. Exited with a non-zero code IS a problem.
 • Containers with no health status: "Up" with no health status is fine.
-• code-server declared in image-drift but absent from its running list: it is dormant by design.
 • portainer in the image-drift running list with no compose project declaring it: expected, it is not managed by one of the compose projects image-drift scans.
 • rclone-media-backup absent from the image-drift running list between nightly runs: it is a scheduled job, and that list shows no container state, so absence from it is not a failure. Judge its exit code from containers instead.
 

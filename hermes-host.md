@@ -430,6 +430,12 @@ stayed **PID 20838**:
 `jobs.json` hashes differently from the value recorded on 2026-11-29 because the gateway
 rewrites it as jobs run. A hash of that file is only meaningful either side of one run.
 
+`3150e56a3ab31f6c` is `SKILL.md` v1.1.0. The skill went to **v1.2.0** on 2026-12-02,
+when the dormant `code-server` compose project was archived on infra01 and its
+known-normal bullet stopped describing anything, so the current render hashes to
+`c1790be2feed16ec`. Fingerprints in this table are the values of the run they
+document, not a standing expectation.
+
 The apply, minutes later, came back `ok=25 changed=3` — not the `changed=1` the check
 run predicted. `/Users/hermes` is `0700`, all four fingerprints are unchanged, and
 Lucius's gateway is still PID 26084. The other two changes are the subject of the next
