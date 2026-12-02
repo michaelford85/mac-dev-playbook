@@ -23,6 +23,25 @@ agent:
     - {{ t }}
 {% endfor %}
 
+{% if hermes_platform_toolsets | length > 0 %}
+# Allow-list: the toolsets a run on that platform may draw from. It is the
+# first of two layers -- agent.disabled_toolsets above is subtracted LAST
+# (hermes_cli/tools_config.py, _get_platform_tools) and so wins over anything
+# named here; the two cannot disagree in the agent's favour.
+#
+# A platform with NO row falls back to its hermes-<platform> composite, which
+# is every toolset Hermes ships, now and in future releases. So every platform
+# the agent actually runs on needs a row -- including `cron`, which is a
+# platform of its own (cron/scheduler.py sets platform="cron" and resolves a
+# job with no enabled_toolsets of its own through platform_toolsets.cron).
+platform_toolsets:
+{% for platform, toolsets in hermes_platform_toolsets | dictsort %}
+  {{ platform }}:
+{% for t in toolsets %}
+    - {{ t }}
+{% endfor %}
+{% endfor %}
+{% endif %}
 {% if hermes_terminal_backend | length > 0 %}
 terminal:
   backend: {{ hermes_terminal_backend }}

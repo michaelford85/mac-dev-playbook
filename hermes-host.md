@@ -126,6 +126,7 @@ The mini runs two agents. They share the hardware and nothing else.
 | Home channel | `#oracle` | `#briefing` |
 | Gateway daemon | `com.titanmanor.hermes-gateway` | `com.titanmanor.lucius-gateway` |
 | Tools | terminal in a container sandbox, SSH to infra01, web, memory, skills, cron | web search and web extract, memory, skills, cron, and GitHub read-only through an MCP server |
+| Tool restriction | deny list only (`computer_use`, `desktop_ui`): his job is reaching the homelab | allow-list **and** deny list — `platform_toolsets` for `slack` and `cron`, plus 18 denied leaf toolsets |
 | GitHub | none | hosted MCP server, read-only, four repositories — see below |
 | Terminal sandbox | Podman VM, `python:3.11-slim` + ssh | none; no `terminal:` block in his config at all |
 | Reaches infra01 | yes, read-only through `hermes-ro` | **no**, and he is told not to try |
@@ -267,15 +268,14 @@ evidence and not proof — `hermes tools` as the `lucius` user is the authoritat
 view. And `fact_store` / `fact_feedback` are Holographic's own tools, which is how we
 know the memory provider actually loaded.
 
-**What remains open is the upgrade, not the current state.** A deny list is open by
-default: a toolset added in a future Hermes release reaches him until it is named
-here. An allow-list would fail closed, and his entry has an empty `toolsets` key
-waiting for one, but the Hermes docs only ever show an allow-list of *platform*
-toolsets (`hermes-cli`, `hermes-gateway`) or a `custom_toolsets:` bundle, never core
-names in a top-level list, and never say which side wins when both are set. Until the
-installed version answers that — `hermes tools`, and the source for
-`disabled_toolsets` / `custom_toolsets` / `platform_toolsets` — nothing is written to
-his `config.yaml` for it. Re-run the two questions above after any Hermes upgrade.
+**What was open was the upgrade, not the current state.** A deny list is open by
+default: a toolset added in a future Hermes release reached him until it was named
+here. The Hermes docs only ever show an allow-list of *platform* toolsets
+(`hermes-cli`, `hermes-gateway`) or a `custom_toolsets:` bundle, never core names,
+and never say which side wins when both are set. The installed source answered it on
+2026-12-02, and the allow-list is now in place — see the next section. Re-run the two
+questions above after any Hermes upgrade anyway: the allow-list is the safeguard now,
+and those answers are how you confirm it held.
 
 One tool worth a conscious decision rather than an oversight: `skill_manage` writes
 skills, in his own `~/.hermes/skills`. That is inside Hermes's own stores, so it sits
@@ -286,6 +286,65 @@ Related: omitting the `terminal:` block is not itself a restriction. `local` is 
 documented default backend, so the restriction is that the `terminal` *toolset* is
 disabled and that no `TERMINAL_*` variable appears in his `.env` — every key under
 `terminal:` has an environment override of that form.
+
+### Two layers, and the two platforms the allow-list has to name
+
+Settled 2026-12-02 by reading the installed v0.23.5 source on the mini, not the docs.
+The resolver is `_get_platform_tools` in `hermes_cli/tools_config.py`, and it is the
+one function every surface goes through — the gateway, `hermes doctor`, the cron
+scheduler and `hermes tools list` all call it.
+
+* **`platform_toolsets.<platform>` is the allow-list.** An explicitly saved list is
+  authoritative for that platform. There is no top-level `custom_toolsets:` in this
+  build: zero grep hits, despite the documentation.
+* **`agent.disabled_toolsets` still wins.** It is subtracted last — the code calls it
+  "a global suppression list … runs LAST so it overrides everything above" — at tool
+  granularity, so disabling a composite strips its members even where the allow-list
+  names them. The two layers cannot disagree in the agent's favour, which is why the
+  deny list is kept in full rather than replaced.
+* **A platform with no row is not restricted, it is wide open.** The fallback is
+  `[hermes-<platform>]`, the composite of everything Hermes ships, now and in future
+  releases. The row is the restriction; its absence is the open door.
+* **Cron is a platform of its own.** `cron/scheduler.py` runs a job with
+  `platform="cron"`, and `PLATFORMS["cron"]` carries `default_toolset="hermes-cron"`.
+  For a job whose own `enabled_toolsets` is null — both of Lucius's are —
+  `_resolve_cron_enabled_toolsets` falls through to
+  `_get_platform_tools(cfg, "cron")`. So an allow-list naming only `slack` would have
+  left every scheduled run on the composite: exactly the fail-open state it was meant
+  to close. Both rows are required. A job *with* its own list beats the row, and an
+  explicit `[]` on a job is a zero-tool allow-list, not a reset.
+* **It fails closed.** If resolution raises, the cron run is refused and an incident
+  opened rather than the job being handed every tool (`#111380` in the source).
+* **One list, two rows.** `hermes-slack`, `hermes-cron` and `hermes-cli` are the same
+  `_bundle(...)` in `toolsets.py`, so Lucius resolved identically on all three before
+  the change. `hermes.config.yml` therefore writes one list and aliases it with a YAML
+  anchor, so the two rows cannot drift apart.
+* **`cronjob` in the list is a Slack capability, not how jobs run.** A cron run has
+  `cronjob`, `messaging` and `clarify` taken away by Hermes itself
+  (`_resolve_cron_disabled_toolsets`), whatever the row says. The scheduler runs the
+  job; the agent inside it cannot manage jobs. `cronjob` is in the list because he has
+  it in conversation today and the list is meant to change nothing — it lets him read
+  his own job list, and his SOUL block forbids creating or changing one. Drop it from
+  the `slack` row and he loses only that reading.
+* **Naming `mcp-github` matters.** With no MCP server named, `_merge_mcp_servers`
+  unions in *every* enabled server; naming one turns the field into an allow-list. So
+  a second server added later is not his until it appears here.
+* **`stt` is never in the list.** It is a config-only capability with its own switch
+  (`stt.enabled`) and no model tools, and the code says it belongs in neither
+  `platform_toolsets` nor the checklist.
+
+Checked before deploying, with Hermes's own resolver rather than by reasoning: the
+live `config.yaml` was copied to a throwaway `HERMES_HOME`, the proposed block
+appended, and `hermes tools list --platform slack|cron|cli` run as `lucius` against
+it. All three resolved to the same seven toolsets plus the `github` server as before:
+`web`, `memory`, `skills`, `session_search`, `todo`, `clarify`, `cronjob`. The live
+`config.yaml` hash was unchanged afterwards.
+
+**After every Hermes upgrade,** run `hermes tools list --platform slack` and
+`hermes tools list --platform cron` as the `lucius` user. A toolset the new version
+adds should appear as *disabled* without anyone touching the config; that is the
+allow-list doing its job. Never run bare `hermes tools` as a check — it is the
+interactive picker and it **writes** `platform_toolsets`.
 
 ### First deploy, and the gap it exposed
 
@@ -565,6 +624,7 @@ on its first run.
 | Fixed, argument-free `sudo` helpers on the target host instead of Docker group membership | Membership of the `docker` group is root-equivalent, so the read-only account is kept out of it. The helpers take no arguments, so there is nothing to inject. |
 | Secrets come from a 1Password service account with read-only access to a single vault, rendered at run time | A leaked token cannot reach the owner's other vaults. No secret is committed to this repo, and none is written into a file by hand. |
 | Lucius's GitHub token is fine-grained, read-only and scoped to four repositories | A leaked token reads four repositories and writes nothing. Read-only is enforced twice more at the server, by `X-MCP-Readonly` and by the toolset list. The token does not expire, so this layer never ends on its own: revoking it is a deliberate act, and the rule below says when to take it. |
+| Lucius's tools are an allow-list (`platform_toolsets` for `slack` and `cron`) as well as a deny list | A toolset a future Hermes release adds is not his until someone names it. The deny list alone was open by default across an upgrade; the allow-list fails closed, and the deny list is still subtracted last, so a name in both is off. Both platform rows are needed: a scheduled run resolves under the `cron` key, not `slack`. |
 | Lucius cannot add MCP servers: `connections` stays disabled | His tool surface is whatever `config.yaml` declares, fixed at deploy time, rather than whatever he can be talked into connecting. |
 | Slack access is allow-listed by member ID | Only named people can drive the agent, even inside a private workspace. |
 | The `computer_use` and `desktop_ui` toolsets are disabled | The agent cannot drive the Mac's screen, keyboard or UI. It has no session in which to do so anyway; disabling them makes that explicit rather than incidental. |

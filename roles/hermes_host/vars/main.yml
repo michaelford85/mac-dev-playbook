@@ -28,7 +28,9 @@ hermes_mcp_servers: "{{ _hermes_a.mcp_servers | default({}) }}"
 # Secret fields BEYOND the four every agent has. Named per agent so the
 # lookup for one is never attempted against another agent's vault.
 hermes_extra_secret_fields: "{{ _hermes_a.secret_fields | default([]) }}"
-hermes_toolsets: "{{ _hermes_a.toolsets | default([]) }}"
+# Allow-list, per platform: {<platform>: [toolset, ...]}. Empty renders
+# nothing, which leaves the agent on Hermes's own default set.
+hermes_platform_toolsets: "{{ _hermes_a.platform_toolsets | default({}) }}"
 
 # '' means no terminal: block at all in config.yaml.
 hermes_terminal_backend: "{{ _hermes_a.terminal_backend | default('') }}"

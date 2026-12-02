@@ -53,11 +53,13 @@ hermes_agents:
     disabled_toolsets:
       - computer_use
       - desktop_ui
-    # Allow-list of toolsets, if one is ever used. Empty means "Hermes's own
-    # default set, minus disabled_toolsets" -- today's behaviour. The key path
-    # for an allow-list is not settled (see hermes-host.md, Two agents), so
-    # nothing is written to config.yaml while this is empty.
-    toolsets: []
+    # Empty: no allow-list, so he keeps "Hermes's own default set, minus
+    # disabled_toolsets" -- today's behaviour. The key path is settled now
+    # (platform_toolsets.<platform>, see hermes-host.md), and Lucius uses it;
+    # Alfred is deliberately left open because his whole job is reaching the
+    # homelab, and a list naming terminal/file/browser/delegation/code_execution
+    # would have to be widened again for every tool he is meant to gain.
+    platform_toolsets: {}
     terminal_backend: docker
     sandbox: true
     ollama: true
@@ -153,9 +155,42 @@ hermes_agents:
       - vision            # vision_analyze
       - x_search          # third-party X discovery
       - context_engine    # whatever the active context-engine plugin adds
-    # Empty: nothing is written to config.yaml, so his tool restriction rests
-    # on disabled_toolsets alone until the allow-list key path is confirmed.
-    toolsets: []
+    # ALLOW-LIST, layer one: exactly the toolsets he resolves to today, named
+    # explicitly, so a toolset a future Hermes release adds is NOT his until
+    # it appears here. disabled_toolsets above stays as layer two -- Hermes
+    # subtracts it last, so it still wins over anything in this list, and a
+    # name in both is off.
+    #
+    # TWO platforms, because they are resolved separately and independently:
+    #   slack -- his conversations. gateway/run_turn.py _resolve_turn_toolsets
+    #            -> _get_platform_tools(config, "slack").
+    #   cron  -- his scheduled runs. cron/scheduler.py sets platform="cron",
+    #            and _resolve_cron_enabled_toolsets falls through to
+    #            _get_platform_tools(cfg, "cron") for a job whose own
+    #            enabled_toolsets is null -- which both of his jobs are.
+    # Leave either row out and that platform falls back to its
+    # hermes-<platform> composite, i.e. the fail-open state this replaces.
+    #
+    # The two lists are the same list because hermes-slack and hermes-cron are
+    # the same bundle, so he resolves identically on both today. A cron run
+    # additionally has cronjob, messaging and clarify subtracted by Hermes
+    # itself (cron/scheduler.py _resolve_cron_disabled_toolsets), whatever is
+    # named here.
+    platform_toolsets:
+      slack: &lucius_allowed_toolsets
+        - web              # web_search, web_extract
+        - memory           # Holographic fact store, MEMORY.md, USER.md
+        - skills           # list/view; he has no skills, the tools exist
+        - session_search   # search his own past conversations
+        - todo             # todo_list, within a single turn
+        - clarify          # ask a question back instead of guessing
+        - cronjob          # READ his own job list. Hermes strips it inside a
+                           # cron run, and his SOUL block forbids creating or
+                           # changing jobs; see hermes-host.md.
+        - mcp-github       # the GitHub MCP server by name, so that a server
+                           # added later cannot ride in on the default
+                           # "no server named -> enable them all" merge.
+      cron: *lucius_allowed_toolsets
     # No terminal: block at all in his config.yaml. `local` is Hermes's default
     # backend, so leaving the block out is not by itself a restriction -- the
     # restriction is that the terminal TOOLSET is disabled above, and that no
