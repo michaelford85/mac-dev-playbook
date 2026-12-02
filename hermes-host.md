@@ -166,9 +166,9 @@ waiting to be told.
 
 Diffed on 2026-12-02, by reading `x-oauth-scopes` off an `auth.test` response with the
 bot token from `.env` (read-only; the only way to see granted scopes without an app
-configuration token). Lucius's app has **9** of the 16, and so is missing seven:
+configuration token). Lucius's app had **9** of the 16, and so was missing seven:
 
-| Missing scope                    | What it costs him                                                  |
+| Scope that was missing           | What it was costing him                                            |
 | -------------------------------- | ------------------------------------------------------------------ |
 | `mpim:history`, `mpim:read`      | group DMs: reading them, and listing the ones he is in. The pair the warning names. |
 | `groups:history`, `groups:read`  | private channels. `#briefing` is public (`is_private: false`), so this costs nothing today and everything the day it is not. |
@@ -179,9 +179,39 @@ Only the `mpim:*` pair produces a warning. The other five are the silent kind, w
 the point of the paragraph above: nothing in Slack or Hermes was ever going to mention
 them, and they only turned up because the list was there to diff against.
 
+**Fixed 2026-12-02.** All seven scopes added by hand in **OAuth & Permissions**, the
+bot event list brought up to Hermes's full seven in **Event Subscriptions**, then
+**Reinstall to Workspace**. (Which events were absent beforehand was never recorded:
+the subscription list cannot be read with a bot token either, so only the end state is
+evidence.) Two notes for the next time:
+
+- The Scopes section has **no Save button** — each scope commits as it is picked, and
+  the yellow "you've changed the permission scopes" banner is the confirmation. Event
+  Subscriptions is the opposite: it has a **Save Changes** button and discards without
+  it. Easiest step in the whole sequence to lose.
+- **The `xoxb-` token did not rotate.** A scope-only reinstall re-grants the existing
+  token; `auth.test` with the *unchanged* token out of `.env` returned all 16 scopes
+  afterwards. So no 1Password edit and no redeploy were needed — `.env` is still
+  `ba42863e…`. This is one observation, not a documented guarantee: check the token
+  against 1Password after any future reinstall rather than assuming.
+
+Verified by restarting Lucius's gateway alone (`launchctl kickstart -k
+system/com.titanmanor.lucius-gateway`; pid 56298 → 58713, Alfred's 55447 untouched —
+the two agents have separate labels, which is the point of `gateway_label` being
+per-agent). `kickstart -k` rather than the role's `state: reloaded`, which exists to
+re-read a changed plist; nothing about the plist changed here.
+The warning is emitted once per team per *process*, so a reinstall cannot clear it from
+a running gateway — a restart is the only way to see the result. The log had 7 mpim
+warnings up to line 100; the restart wrote lines 101–109 and none of them is one. The
+two warnings it did write are a SIGTERM shutdown-context line from the kickstart and
+`slack_bolt.AsyncApp: ... token will be unused`, which has appeared on all 8 restarts in
+the log and is unrelated. `cron/jobs.json` still `ebac7692…` with both jobs and their
+`enabled_toolsets: null` intact; `config.yaml` still `2ed0b262…`.
+
 Alfred's gateway log has **no** mpim warning at all. That is not proof his app is
 complete — the check needs `im:history` granted to fire, so a missing `im:history`
-would also be silent — and his scopes have not been read.
+would also be silent — and his scopes have not been read. An attempt to read them was
+refused, and it was not pressed: the task was Lucius's app.
 
 ### Why two accounts rather than two Hermes profiles
 
