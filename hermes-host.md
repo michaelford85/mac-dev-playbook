@@ -208,10 +208,29 @@ two warnings it did write are a SIGTERM shutdown-context line from the kickstart
 the log and is unrelated. `cron/jobs.json` still `ebac7692…` with both jobs and their
 `enabled_toolsets: null` intact; `config.yaml` still `2ed0b262…`.
 
-Alfred's gateway log has **no** mpim warning at all. That is not proof his app is
-complete — the check needs `im:history` granted to fire, so a missing `im:history`
-would also be silent — and his scopes have not been read. An attempt to read them was
-refused, and it was not pressed: the task was Lucius's app.
+Alfred's app was read the same way on 2026-12-02 and has **14** of the 16. His gateway
+log carries no mpim warning, and that silence turns out to be *correct* rather than a
+false negative: he holds both `im:history` and `mpim:history`, so the condition the
+adapter checks is genuinely false. Group DMs already reach him.
+
+What he is missing is a different pair:
+
+- **`groups:read`** — and he *does* have `groups:history`, which is the odd half of the
+  two. He could read messages in a private channel he was added to but could not
+  resolve its name, topic or membership. `#oracle` is public (`is_private: false`), so
+  this costs nothing today, on the same terms as Lucius's `#briefing`.
+- **`reactions:read`** — no `reaction_added` / `reaction_removed` events.
+
+Neither produces a warning, which is the same lesson a second time: the adapter's check
+covers one pair and nothing else, so the only way to know is to read `x-oauth-scopes`
+and diff it. Both agents' apps had silent gaps, and they were not the same gaps.
+
+Not fixed. Nothing he is asked to do needs either scope, and closing them means another
+reinstall — Lucius's `xoxb-` token survived his, but that is one observation and not a
+guarantee, so it is a token to re-check for no gain today. The reason to close them is
+the day `#oracle` goes private or something starts reacting to his messages — at which
+point it fails silently, the way these do. His bot events have not been read either: a
+bot token cannot list them, for his app any more than for Lucius's.
 
 ### Why two accounts rather than two Hermes profiles
 
