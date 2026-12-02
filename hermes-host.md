@@ -142,6 +142,28 @@ cannot reach the homelab because he has no tool that could, not because he is as
 nicely — and his SOUL.md block tells him to say so and stop rather than look for a
 way round.
 
+### Do not paste `hermes slack manifest` into an existing app
+
+The adapter checks the granted scopes at connect time — it reads `x-oauth-scopes` from
+the `auth.test` response and warns when `im:history` is granted and `mpim:history` is
+not — and the warning ends with "Regenerating the app from `hermes slack` produces a
+manifest with these already included." That is true and it is a trap for an app that
+already exists. `hermes slack manifest` generates a *generic* Hermes app:
+`display_information.name` is **Hermes**, and `features.slash_commands` holds **50**
+commands beginning with `/hermes`. Pasting it into Lucius's app would rename the app,
+replace `/lucius` with `/hermes`, and leave two apps in one workspace both claiming
+`/hermes` — Alfred's and his.
+
+So the manifest is a *reference* for what Hermes expects, not something to apply. Add
+the missing scope or event by hand in the app's **OAuth & Permissions** and **Event
+Subscriptions** pages, then reinstall. Only a brand-new app, with no slash command and
+no name worth keeping, should be created from that manifest.
+
+Note also what the check does *not* tell you: it fires on exactly one pair,
+`im:history` without `mpim:history`. Any other scope in the list above can be missing
+with no warning at all, so the list is worth diffing against the app by eye rather than
+waiting to be told.
+
 ### Why two accounts rather than two Hermes profiles
 
 Hermes has its own multi-instance mechanism — profiles, `hermes -p <name>`, several
@@ -958,9 +980,20 @@ These live outside the repo:
   A service account can read everything in any vault it is given, so it must not be
   given `homelab` or `homelab-private`. Its token is stored in my own 1Password account,
   not on the control node.
-- **Slack app "Alfred"** in The Cave: Socket Mode (no public URL), the bot scopes and
-  events in its manifest, and a `/hermes` slash command (which also needs the `commands`
-  scope). Home channel is `#oracle`.
+- **Slack app "Alfred"**: Socket Mode (no public URL), the bot scopes and events below,
+  and a `/hermes` slash command (which also needs the `commands` scope). Home channel is
+  `#oracle`. Lucius has his own app, his own `/lucius` command and `#briefing`.
+- **Slack bot scopes and events**, which no part of this repo manages and which Hermes
+  only sometimes complains about. Taken from its own manifest generator
+  (`hermes_cli/slack_cli.py`), the base set is 16 scopes — `app_mentions:read`,
+  `channels:history`, `channels:read`, `chat:write`, `commands`, `files:read`,
+  `files:write`, `groups:history`, `groups:read`, `im:history`, `im:read`, `im:write`,
+  `mpim:history`, `mpim:read`, `reactions:read`, `users:read` — and 7 bot events:
+  `app_mention`, `message.channels`, `message.groups`, `message.im`, `message.mpim`,
+  `reaction_added`, `reaction_removed`. Slack's own "assistant" view adds
+  `assistant:write` plus `assistant_thread_started` and
+  `assistant_thread_context_changed`; skip all three if the app does not use that view.
+  Adding a scope takes effect only after **reinstalling** the app to the workspace.
 - **Anthropic API key** with a monthly spend limit set in the Console. API usage is
   billed separately from a Claude subscription.
 - **Control node**: the 1Password CLI (`op` 2.18 or later) and the `community.general`
