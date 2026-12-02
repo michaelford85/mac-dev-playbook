@@ -172,10 +172,26 @@ hermes_agents:
     # hermes-<platform> composite, i.e. the fail-open state this replaces.
     #
     # The two lists are the same list because hermes-slack and hermes-cron are
-    # the same bundle, so he resolves identically on both today. A cron run
-    # additionally has cronjob, messaging and clarify subtracted by Hermes
-    # itself (cron/scheduler.py _resolve_cron_disabled_toolsets), whatever is
-    # named here.
+    # the same bundle, so he resolved identically on both before the
+    # allow-list existed. A cron run additionally has messaging and clarify
+    # subtracted by Hermes itself (cron/scheduler.py
+    # _resolve_cron_disabled_toolsets), whatever is named here.
+    #
+    # `cronjob` is NOT here, as of 2026-12-02. It was briefly, to change
+    # nothing while the allow-list went in; it is gone now because the only
+    # thing it bought him was reading back his own job list, and his SOUL
+    # block already forbids creating, changing, pausing or deleting one. The
+    # toolset is what WOULD have let him -- an instruction not to, with the
+    # tool still in hand, is the weaker arrangement of the two. Hermes also
+    # strips `cronjob` inside a cron run by default, so this name was already
+    # inert on the cron side; dropping it from the shared list only matters
+    # where it did anything, and keeps the two rows one list. It stops being
+    # inert the day anyone sets `cron.allow_agent_scheduling: true`, which is
+    # another reason not to leave it lying in the row.
+    #
+    # The cost, so it is not a surprise: asked what jobs he has, he can no
+    # longer answer from the live list. `hermes cron list` as the lucius user
+    # is the answer, and hermes-jobs/ is the tracked one.
     platform_toolsets:
       slack: &lucius_allowed_toolsets
         - web              # web_search, web_extract
@@ -184,9 +200,6 @@ hermes_agents:
         - session_search   # search his own past conversations
         - todo             # todo_list, within a single turn
         - clarify          # ask a question back instead of guessing
-        - cronjob          # READ his own job list. Hermes strips it inside a
-                           # cron run, and his SOUL block forbids creating or
-                           # changing jobs; see hermes-host.md.
         - mcp-github       # the GitHub MCP server by name, so that a server
                            # added later cannot ride in on the default
                            # "no server named -> enable them all" merge.

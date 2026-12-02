@@ -319,13 +319,18 @@ scheduler and `hermes tools list` all call it.
   `_bundle(...)` in `toolsets.py`, so Lucius resolved identically on all three before
   the change. `hermes.config.yml` therefore writes one list and aliases it with a YAML
   anchor, so the two rows cannot drift apart.
-* **`cronjob` in the list is a Slack capability, not how jobs run.** A cron run has
+* **`cronjob` is not in the list, and never was how jobs run.** A cron run has
   `cronjob`, `messaging` and `clarify` taken away by Hermes itself
-  (`_resolve_cron_disabled_toolsets`), whatever the row says. The scheduler runs the
-  job; the agent inside it cannot manage jobs. `cronjob` is in the list because he has
-  it in conversation today and the list is meant to change nothing — it lets him read
-  his own job list, and his SOUL block forbids creating or changing one. Drop it from
-  the `slack` row and he loses only that reading.
+  (`_resolve_cron_disabled_toolsets`), whatever the row says: the scheduler runs the
+  job, and the agent inside it cannot manage jobs. It went in with the allow-list on
+  2026-12-02 so that nothing changed, and came out the same day. The only thing it
+  bought him was reading his own job list back in conversation, and his SOUL block
+  already forbids creating, changing, pausing or deleting one — but the toolset is
+  what *would* have let him, and an instruction not to with the tool still in hand is
+  the weaker of the two. It also stops being inert on the cron side the moment anyone
+  sets `cron.allow_agent_scheduling: true`. The cost: asked what jobs he has, he can
+  no longer answer from the live list, and `hermes cron list` as the `lucius` user is
+  where that answer lives now.
 * **Naming `mcp-github` matters.** With no MCP server named, `_merge_mcp_servers`
   unions in *every* enabled server; naming one turns the field into an allow-list. So
   a second server added later is not his until it appears here.
