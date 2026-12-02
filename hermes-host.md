@@ -340,6 +340,29 @@ it. All three resolved to the same seven toolsets plus the `github` server as be
 `web`, `memory`, `skills`, `session_search`, `todo`, `clarify`, `cronjob`. The live
 `config.yaml` hash was unchanged afterwards.
 
+**Deployed 2026-12-02**, Lucius only, `--tags agent -e hermes_agent=lucius` in his own
+subshell: `ok=13 changed=2 skipped=12`, the two changes being `config.yaml` and the
+gateway restart it notifies. His `config.yaml` is now `e1acb20a035f7e26`, the hash the
+harness predicted; `.env` unchanged at `ba42863ea0caee8a`; `cron/jobs.json` unchanged,
+both jobs still present and both still carrying `enabled_toolsets: null`. His gateway
+restarted, **46444 → 54921**, which a config change is meant to do.
+
+`hermes tools list --platform slack` and `--platform cron` against the deployed config
+return the same seven toolsets as before the change, with `terminal`, `file`,
+`browser`, `delegation`, `connections`, `code_execution`, `computer_use`, `kanban`,
+`vision`, `video`, `image_gen`, `video_gen`, `tts`, `x_search` and `context_engine` all
+still disabled, and `github  all tools enabled` under MCP servers. Nothing in either
+gateway log mentions `platform_toolsets`, "no valid toolsets" or a failed resolution —
+zero matching lines before the deploy and zero after.
+
+Then `hermes cron run b89c5d6a9f3f` once, because a job reporting `ok` is not evidence
+it did anything. It wrote a 536-character report that had used `web_search` and named
+the National Weather Service as its source, and said plainly that it had not checked
+air quality alerts rather than implying it had. So the allow-list did not quietly cost
+him the one toolset the job depends on, and the labelling rule is still holding.
+Alfred was untouched throughout: `config.yaml` `c3d0b65570762072`, `cron/jobs.json`
+`12d5c6987367da79`, gateway **PID 35690**, all unchanged across the run.
+
 **After every Hermes upgrade,** run `hermes tools list --platform slack` and
 `hermes tools list --platform cron` as the `lucius` user. A toolset the new version
 adds should appear as *disabled* without anyone touching the config; that is the
@@ -429,6 +452,19 @@ stayed **PID 20838**:
 
 `jobs.json` hashes differently from the value recorded on 2026-11-29 because the gateway
 rewrites it as jobs run. A hash of that file is only meaningful either side of one run.
+
+**v1.2.0 deployed 2026-12-02**, `--tags agent` in Alfred's own subshell:
+`ok=21 changed=2 skipped=4`. `config.yaml` came back **ok, not changed** — the render
+with the real inventory values hashes to `c3d0b65570762072`, the file already on the
+mini — so `SKILL.md` and the gateway restart were the only two changes. The deployed
+copy hashes to `c1790be2feed16ec`, matching the render; `titan-manor-homelab` is still
+`"locked": true` in `skills/.usage.json`, and the lock task skipped because of it.
+`cron/jobs.json` was unchanged by the run at `12d5c6987367da79`, with both jobs
+present, and the container guard skipped rather than removing a healthy sandbox. His
+gateway restarted, **35690 → 55447**: `knowledge.yml` notifies the restart handler on a
+skill change by design, so the gateway re-indexes the skill before the lock task runs.
+An expected restart, not an incident — and worth saying because "Alfred's PID is
+unchanged" is the wrong test for a deploy that touches his skill.
 
 `3150e56a3ab31f6c` is `SKILL.md` v1.1.0. The skill went to **v1.2.0** on 2026-12-02,
 when the dormant `code-server` compose project was archived on infra01 and its

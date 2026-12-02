@@ -12,15 +12,17 @@ This file is the tracked source of truth for the prompt, because the live copy i
 not under version control. If you change the job, change this file in the same
 commit.
 
-- **Live job: NOT in sync as of 2026-12-02.** The block below is 5294 characters,
-  sha256 `17b504b4ce0c1e22`; the live job still stores the previous 5391 characters,
-  sha256 `9fa8e8ca676c22d8`, which was byte-identical to this file until the
-  code-server bullet was removed. The difference is that one line and nothing else.
-  Sync it with `hermes cron edit c9f482d726cc --prompt "$(cat ...)"` as the `hermes`
-  user, from a file staged on the mini, then read it back by slurping the whole of
-  `cron/jobs.json` and comparing the field rather than trusting the command's own
-  report — and record the new hash here. **An `--tags agent` run does not do this:**
-  the role writes `config.yaml` and `.env`, and the gateway owns `jobs.json`.
+- **Live job:** **byte-identical, verified 2026-12-02.** The job's stored `prompt`
+  and the block below are the same 5294 characters, 5376 bytes, sha256
+  `17b504b4ce0c1e22` on both sides — no fold, no caveat. It was 5391 characters,
+  sha256 `9fa8e8ca676c22d8`, until the code-server bullet went. Synced with
+  `hermes cron edit c9f482d726cc --prompt "$(cat ...)"` as the `hermes` user, from a
+  file staged on the mini, and read back by slurping the whole of `cron/jobs.json`
+  and comparing the field rather than trusting the command's own report.
+  `jobs.json` went `12d5c698…` → `442d900a…`; both jobs kept their schedule and
+  timezone. **An `--tags agent` run does not do this:** the role writes
+  `config.yaml` and `.env`, and the gateway owns `jobs.json`, so a prompt change is
+  always a second, separate step.
 - **Why the bullet went:** on 2026-12-02 the dormant `~/docker/code-server` compose
   project on infra01 was archived to `~/docker/_archived/`, with no container and no
   volumes. `ssh infra01 image-drift` was checked the same day and no longer declares
