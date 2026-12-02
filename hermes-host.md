@@ -164,6 +164,25 @@ Note also what the check does *not* tell you: it fires on exactly one pair,
 with no warning at all, so the list is worth diffing against the app by eye rather than
 waiting to be told.
 
+Diffed on 2026-12-02, by reading `x-oauth-scopes` off an `auth.test` response with the
+bot token from `.env` (read-only; the only way to see granted scopes without an app
+configuration token). Lucius's app has **9** of the 16, and so is missing seven:
+
+| Missing scope                    | What it costs him                                                  |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `mpim:history`, `mpim:read`      | group DMs: reading them, and listing the ones he is in. The pair the warning names. |
+| `groups:history`, `groups:read`  | private channels. `#briefing` is public (`is_private: false`), so this costs nothing today and everything the day it is not. |
+| `files:read`, `files:write`      | reading a file someone shares with him, and posting one — a digest can only ever be text. |
+| `reactions:read`                 | the `reaction_added` / `reaction_removed` events Hermes subscribes to as bot events. |
+
+Only the `mpim:*` pair produces a warning. The other five are the silent kind, which is
+the point of the paragraph above: nothing in Slack or Hermes was ever going to mention
+them, and they only turned up because the list was there to diff against.
+
+Alfred's gateway log has **no** mpim warning at all. That is not proof his app is
+complete — the check needs `im:history` granted to fire, so a missing `im:history`
+would also be silent — and his scopes have not been read.
+
 ### Why two accounts rather than two Hermes profiles
 
 Hermes has its own multi-instance mechanism — profiles, `hermes -p <name>`, several
