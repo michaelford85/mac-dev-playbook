@@ -606,9 +606,47 @@ unchanged" is the wrong test for a deploy that touches his skill.
 
 `3150e56a3ab31f6c` is `SKILL.md` v1.1.0. The skill went to **v1.2.0** on 2026-12-02,
 when the dormant `code-server` compose project was archived on infra01 and its
-known-normal bullet stopped describing anything, so the current render hashes to
-`c1790be2feed16ec`. Fingerprints in this table are the values of the run they
+known-normal bullet stopped describing anything (`c1790be2feed16ec`), and to
+**v1.3.0** on 2026-12-04, whose render and deployed copy both hash to
+`6631931464c42642`. Fingerprints in this table are the values of the run they
 document, not a standing expectation.
+
+**v1.3.0 deployed 2026-12-04**, `ok=24 changed=2`: the skill write and the gateway
+restart, **71385 → 72615**, the same deliberate restart as v1.2.0. The deployed copy
+is byte-identical to the render, `titan-manor-homelab` is still `"locked": true` and
+the lock task skipped because of it, `config.yaml` stayed `c3d0b655…`, `SOUL.md`
+stayed `b58911c5…`, both jobs are present by identity, and Lucius did not move off
+71900. The preferences block task reported **ok** rather than changed, which is the
+first evidence that it is idempotent across runs.
+
+### Why v1.3.0 exists: a labelled inference that was still wrong
+
+Asked when infra01 last rebooted, Alfred answered "Thursday, July 23, 2026, around
+1:05 PM CST" from `up 134 days, 10 min`. The date is right. The time is an hour early
+and the zone label is wrong, because July in Chicago is CDT: he subtracted the
+duration on the **wall clock** instead of in absolute time, which drops the hour the
+clocks gained at the fall-back on 1 Nov 2026. The real answer is 2:05 PM CDT.
+
+Two things make this worth a skill version rather than a shrug.
+
+First, he had done the right thing. He said "I calculated the boot time myself" and
+"I didn't check the reason for the reboot", exactly as the preferences block asks.
+That labelling is the only reason the error was checkable at all. But he also called
+it "good to within a minute or so", and a labelled inference is still wrong when it is
+wrong: the label buys scrutiny, not accuracy.
+
+Second, the obvious fix does not exist. `uptime -s` would remove the arithmetic
+entirely, but `ssh infra01 help` lists fixed command **names** and the `hermes-ro`
+account takes no arguments, so he cannot run it. The bullet says so, to stop the idea
+being proposed again. The structural fix would be adding such a command to the
+wrapper on infra01, which this playbook does not manage.
+
+So v1.3.0 teaches the conversion instead: the duration is the fact, convert through
+UTC when a timestamp is wanted, and expect a whole-hour error only when the uptime
+**spans** a transition. All three cases and the 2026 transition dates were checked
+against `zoneinfo` rather than reasoned about. Worth knowing: subtracting a
+`timedelta` from an aware `datetime` in Python is wall-clock arithmetic too, so the
+first attempt to verify Alfred reproduced his bug and agreed with him.
 
 The apply, minutes later, came back `ok=25 changed=3` — not the `changed=1` the check
 run predicted. `/Users/hermes` is `0700`, all four fingerprints are unchanged, and
