@@ -35,6 +35,14 @@
       ansible.builtin.include_vars:
         file: ../roles/hermes_host/vars/main.yml
 
+    # hermes_preferences_file is the bare repo-root name, because lookup('file')
+    # resolves against the PLAYBOOK's directory and the real playbooks sit at the
+    # root. This one does not, so re-anchor it. set_fact is what it takes: a play
+    # var would lose to the include_vars above, exactly as hermes_agent does.
+    - name: Re-anchor the preferences file for this playbook's location.
+      ansible.builtin.set_fact:
+        hermes_preferences_file: "../hermes-preferences.md"
+
     - name: Make the output directory.
       ansible.builtin.file:
         path: "{{ out_dir }}"
@@ -60,4 +68,12 @@
       ansible.builtin.copy:
         content: "{{ hermes_soul_block }}\n"
         dest: "{{ out_dir }}/SOUL-block.txt"
+        mode: "0600"
+
+    # Same file for every agent, but rendered per agent anyway: if it ever stops
+    # being identical across the two, the diff should show it here.
+    - name: Record the shared preferences block.
+      ansible.builtin.copy:
+        content: "{{ hermes_preferences_block }}\n"
+        dest: "{{ out_dir }}/SOUL-preferences-block.txt"
         mode: "0600"

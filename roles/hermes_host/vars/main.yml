@@ -49,4 +49,23 @@ hermes_memory_store_settings: "{{ _hermes_a.memory_store_settings | default({}) 
 
 hermes_soul_marker: "{{ _hermes_a.soul_marker }}"
 hermes_soul_block: "{{ _hermes_a.soul_block }}"
+
+# Global preferences, shared by every agent, from one tracked file at the repo
+# root. It is Michael's own content rather than role machinery -- the same genre
+# as hermes-jobs/ and hermes-host.md, and it is meant to outlive this role (it
+# can seed a global ~/.claude/CLAUDE.md later), so it does not live under
+# roles/hermes_host/.
+#
+# `lookup('file', ...)` resolves relative to the PLAYBOOK's directory, not the
+# cwd. main.yml and hermes-host.yml sit at the repo root, so the bare name is
+# right for them; tests/render-harness.yml has to say ../hermes-preferences.md
+# and does. Both read this same file, so the render and the deploy cannot drift.
+hermes_preferences_marker: "ansible-managed user preferences"
+hermes_preferences_file: "hermes-preferences.md"
+# A literal block, not the folded `>-` the per-agent blocks use: the file is
+# markdown and its bullets have to survive as separate lines.
+hermes_preferences_block: |-
+  {{ lookup('file', hermes_preferences_file) }}
+
+  These are general preferences. Your boundaries and a job's own output format take precedence over them.
 hermes_slack_home_channel: "{{ _hermes_a.slack }}"

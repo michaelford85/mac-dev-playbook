@@ -98,6 +98,51 @@
   become: true
   notify: Restart hermes gateway
 
+# --- Global user preferences ------------------------------------------------
+# One tracked file at the repo root, shared by every agent, in its own marker
+# block ABOVE the per-agent one: an agent reads the general preferences first
+# and its own boundaries second, which is also the precedence the block's last
+# line states. The agent never writes this file; what it learns for itself goes
+# to its own memory store instead.
+#
+# insertbefore anchors on the per-agent BEGIN marker that the task above has
+# just guaranteed, and the order of these two tasks is load-bearing for that
+# reason. It is worth a guard rather than a comment: blockinfile with an
+# insertbefore matching NOTHING does not fail, it appends at the end of the
+# file -- which would put preferences below the boundaries they are supposed to
+# yield to, silently, and only a full read of SOUL.md would ever show it.
+- name: Read SOUL.md back to confirm the per-agent block anchors preferences.
+  ansible.builtin.slurp:
+    src: "{{ hermes_home }}/.hermes/SOUL.md"
+  register: hermes_soul_now
+  become: true
+  changed_when: false
+
+- name: Refuse to write preferences with nothing to anchor them above.
+  ansible.builtin.assert:
+    that: >-
+      ('# BEGIN ' ~ hermes_soul_marker)
+      in (hermes_soul_now.content | b64decode)
+    fail_msg: >-
+      {{ hermes_home }}/.hermes/SOUL.md has no "# BEGIN {{ hermes_soul_marker }}"
+      line, so the preferences block has nothing to sit above and blockinfile
+      would silently append it at the end of the file instead, below the
+      boundaries it must not outrank. Not writing it.
+    quiet: true
+
+- name: Write the shared user-preferences block above the agent's own.
+  ansible.builtin.blockinfile:
+    path: "{{ hermes_home }}/.hermes/SOUL.md"
+    marker: "# {mark} {{ hermes_preferences_marker }}"
+    block: "{{ hermes_preferences_block }}"
+    insertbefore: "^# BEGIN {{ hermes_soul_marker | regex_escape }}$"
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0600"
+    create: false
+  become: true
+  notify: Restart hermes gateway
+
 # Our own LaunchDaemon instead of `hermes gateway install`, which writes a
 # LaunchAgent that only runs while the hermes user is logged in.
 - name: Install Hermes gateway daemon.
