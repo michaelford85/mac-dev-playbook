@@ -1,7 +1,7 @@
 ---
 name: titan-manor-homelab
 description: Operating facts for the Titan Manor homelab (infra01, Uptime Kuma monitors, Docker containers, backups, schedules). Load before answering any question about homelab health, outages, monitors, containers or disk, and before interpreting hermes-ro command output.
-version: 1.2.0
+version: 1.3.0
 metadata:
   hermes:
     tags: [homelab, infra01, uptime-kuma]
@@ -31,6 +31,7 @@ metadata:
 - Monitor naming: "Pihole DNS" and "Pihole HTTP" watch the BACKUP Pi-hole (Pi Zero 2 W); "Pihole2 ..." monitors watch the PRIMARY Pi-hole on infra01. The backup is occasionally unreachable on Wi-Fi; when it is, say it's the backup and that primary DNS is unaffected (check the Pihole2 monitors).
 
 ## Reading the commands
+- `uptime`: infra01's own clock, then uptime as a DURATION, then load. The duration is the fact: report it as a duration. There is no `uptime -s` here, because the hermes-ro commands take no arguments. To turn it into a boot timestamp you must convert: take the clock time from that same output, convert to UTC, subtract the duration, convert back to America/Chicago. Subtracting on the wall clock is wrong by a whole hour whenever the uptime SPANS a DST change (2026: forward 8 Mar, back 1 Nov): an hour too early when it spans the November fall-back, an hour too late when it spans the March one, exact when it spans neither. The date usually survives that error; the time of day does not. Say a boot time is computed, and never claim it is accurate to the minute.
 - `monitors`: current status only, from Kuma's live metrics. A monitor appears only after a heartbeat in the current Kuma process.
 - `monitor-inventory`: every configured monitor, including paused ones. Compare it with `monitors` by exact name to find monitors missing from live status.
 - `monitor-events`: status changes for the last 7 days, newest first. MAINTENANCE entries are planned, not outages.
