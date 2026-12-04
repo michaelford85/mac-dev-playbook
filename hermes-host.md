@@ -648,6 +648,32 @@ against `zoneinfo` rather than reasoned about. Worth knowing: subtracting a
 `timedelta` from an aware `datetime` in Python is wall-clock arithmetic too, so the
 first attempt to verify Alfred reproduced his bug and agreed with him.
 
+**It worked, and the same question was asked again to find out.** Deploying a file
+only proves the file arrived; this is the part that proves the behaviour changed. He
+now answers "Thursday, July 23, 2026 at about 2:05 PM CDT", which agrees with an
+independent calculation to eleven seconds, and he shows the conversion: 14:05 Chicago
+is 20:05 UTC, minus the uptime is 19:05 UTC on 23 July, back to Chicago is 2:05 PM
+CDT "because the boot fell before the November fall-back". Every step checks out
+against `zoneinfo`.
+
+Three things changed beyond the number:
+
+- **His stated precision is now honest.** "Good to within a few minutes at best",
+  where before he claimed "within a minute or so" while being an hour out. The skill
+  asked him not to claim minute accuracy and he did not.
+- **He verified the clock instead of assuming it.** Nothing told him infra01 runs on
+  Chicago time. He compared his own container's 20:05 UTC against infra01's reported
+  14:05, found they agree, and said that was his reason. The skill never asked for
+  that step.
+- **He named the command a human would use**, `last reboot`, and said why he cannot:
+  `hermes-ro` has neither `last` nor `journalctl`. That matches the allowed list.
+
+The lesson worth keeping is the sequence, not the fix. The error was findable only
+because he had labelled the calculation as his own, it was confirmed only by redoing
+the arithmetic rather than reading the answer for plausibility, and the repair was
+confirmed only by asking again. A plausible, well-formatted, confidently-stated wrong
+answer is the failure mode these agents have, and none of the three steps is optional.
+
 The apply, minutes later, came back `ok=25 changed=3` — not the `changed=1` the check
 run predicted. `/Users/hermes` is `0700`, all four fingerprints are unchanged, and
 Lucius's gateway is still PID 26084. The other two changes are the subject of the next
