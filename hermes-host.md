@@ -1005,6 +1005,44 @@ sudo -u hermes -H ssh -o StrictHostKeyChecking=accept-new hermes-ro@<host> help
 
 ## Knowledge and state
 
+### The four layers an agent reads, and which one wins
+
+What reaches an agent's context comes from four layers with four different owners.
+Keeping them apart is what stops a preference from quietly becoming a boundary, or a
+learned fact from overwriting one.
+
+| Layer | Where it lives | Owned by | Scope |
+| --- | --- | --- | --- |
+| **Global preferences** | `hermes-preferences.md` at the repo root, rendered into each `SOUL.md` as the `ansible-managed user preferences` block | **Michael**, through Ansible | every agent, identical text |
+| **Role and boundaries** | each agent's `soul_block` in `hermes.config.yml`, rendered into `SOUL.md` as its own block below the preferences | **Ansible**, from this repo | one agent |
+| **Project skills** | `skills/<category>/<skill>/SKILL.md` | **Ansible**, and locked so the agent cannot edit them | one agent, loaded on demand |
+| **Learned memory** | Holographic (`memory_store.db`), `memories/MEMORY.md`, `memories/USER.md` | **the agent** | one agent |
+
+Precedence, which the preferences block states in its own last line so the agent
+reads the rule in the same breath as the preferences:
+
+1. **Boundaries win.** A preference never licenses something a boundary forbids.
+   "Keep Slack replies short" does not shorten "decline and say why".
+2. **A job's own output format comes next.** A cron prompt that asks for a specific
+   shape gets that shape, even where it cuts against the general style.
+3. **Global preferences apply to everything else**, which is most ordinary
+   conversation.
+
+The ordering is physical as well as stated: the preferences block is written *above*
+the per-agent block in `SOUL.md`, so an agent reads the general preferences first and
+the thing that overrides them second.
+
+**Agents never write the preferences file.** It is Ansible's, in the same way the
+skills are. What an agent works out for itself belongs in its own memory, which is why
+the two are separate rows above. Lucius has already learned "Fahrenheit, Chicago" into
+Holographic on his own; that duplicate is left alone deliberately, because the layers
+are allowed to agree and removing it would mean reaching into his memory store to make
+a point.
+
+The same file is deliberately plain markdown with nothing host-specific in it, so it
+can later seed a global `~/.claude/CLAUDE.md` for Claude Code from the same source.
+That is **not** set up, and nothing here reads it.
+
 ### Deployed 2026-12-04: the preferences block, both agents
 
 Alfred `ok=24 changed=2`, Lucius `ok=16 changed=3`, in separate subshells with
