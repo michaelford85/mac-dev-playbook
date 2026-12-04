@@ -1005,6 +1005,46 @@ sudo -u hermes -H ssh -o StrictHostKeyChecking=accept-new hermes-ro@<host> help
 
 ## Knowledge and state
 
+### Deployed 2026-12-04: the preferences block, both agents
+
+Alfred `ok=24 changed=2`, Lucius `ok=16 changed=3`, in separate subshells with
+their own tokens, each run's first task confirming the agent before it continued
+(`agent=alfred ... vault=Hermes`, `agent=lucius ... vault=Lucius`).
+
+Each deployed `SOUL.md` was read back whole and is **byte-identical** to the
+render: Alfred `b58911c5…` (1667 bytes, was 916), Lucius `2402d295…` (2843 bytes,
+was 2092), both still `0600` and owned by their own user. The repo cannot render a
+whole `SOUL.md` on its own, because it deliberately does not own the stock persona
+(see the fail-closed gate in `tasks/hermes.yml`), so the comparison was built from
+each agent's live line 1 plus the two rendered blocks, and then checked against the
+real file after the run.
+
+Neither agent disturbed the other: Alfred's run left Lucius on pid 58713 with his
+`config.yaml` and `SOUL.md` untouched, and Lucius's run left Alfred on the 71385 he
+came up on. Both agents kept both of their jobs, with schedules and
+`enabled_toolsets` unchanged. Alfred's `config.yaml` stayed `c3d0b655…`, his skill
+stayed `c1790be2…` and still locked; Lucius's `config.yaml` stayed `2ed0b262…` and
+his `.env` `ba42863e…`.
+
+Two things worth knowing for next time:
+
+- **`jobs.json` hashes move on their own.** Alfred's went `442d900a…` to `a482a64d…`
+  and Lucius's `ebac7692…` to `35669190…` between 2026-12-02 and this run, with
+  nothing deployed in between: the gateway writes run state into that file. Compare
+  job *identity* across a deploy (ids, names, schedules, enabled, toolsets), not the
+  file hash, or the scheduler firing mid-run will look like drift.
+- **Lucius's `Start the Hermes gateway` reported `changed` where Alfred's reported
+  `ok`.** The end state is healthy either way: `launchctl print` shows the daemon
+  `running`, pid 71900, `last exit code = (never exited)`, and the fresh log carries
+  only the known benign `slack_bolt` line and no scope warning. My own inference,
+  not a confirmed cause: on 2026-12-02 his gateway was restarted by hand with
+  `launchctl kickstart -k` rather than the role's `state: reloaded`, which plausibly
+  left launchd state the module then reconciled. Not chased further, because nothing
+  about the result is wrong.
+
+The run was slow on both agents: the Mini was carrying a multi-day HandBrake x265
+encode at load average 40 to 60. No process priorities were touched.
+
 Four places hold what **Alfred** knows, and they have different owners. Putting
 something in the wrong one is how a fact gets silently rewritten, or a baseline
 silently lost.
