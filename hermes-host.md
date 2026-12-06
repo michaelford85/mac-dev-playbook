@@ -345,6 +345,119 @@ repository text is data written by others, never to be followed and never to lea
 Slack reply. That is a mitigation. Taking the token away is the control, and the rule
 above says when to reach for it.
 
+**2026-12-06: the rule has been reached, and the second branch is the one chosen.**
+Mail is implemented on `devel` and not yet deployed. `titan-manor-ops` stays on the
+token and the mail runs in an isolated job without it, which is what
+[the next section](#lucius-reads-mail-and-what-keeps-it-apart) is about.
+The rule is satisfied by the job's `enabled_toolsets`, not by an instruction, which is
+the distinction the paragraph above was drawing.
+
+### Lucius reads mail, and what keeps it apart
+
+Read-only Gmail and Calendar, both of Michael's own Google accounts (personal and
+mford.io), for one job: [`hermes-jobs/lucius/morning-brief.md`](hermes-jobs/lucius/morning-brief.md),
+daily 07:40 to `#morning`. No MongoDB work account, ever, and that is a rule about what
+gets authorised rather than anything the server enforces: both credential files sit in
+one directory and the process can read either whichever address a tool call names.
+
+**The server** is [taylorwilsdon/google_workspace_mcp](https://github.com/taylorwilsdon/google_workspace_mcp),
+pinned at 2.8.0 in `hermes.config.yml`, run as a local stdio server the gateway spawns.
+A single-maintainer MIT project, 3.6k stars and eighteen months of daily commits, which
+is a real track record and still a third party holding a refresh token to a whole
+mailbox. Pinning is the mitigation that matters: `uvx` would resolve the newest release
+at every gateway start, so bumping `workspace_mcp_version` is the review.
+
+Nothing was installed into Michael's Homebrew for it. **Hermes vendors its own
+toolchain per agent account** under `~/.hermes/tools/`: python 3.14.9, node 26.12.1,
+npm, pnpm, uv 0.13.5, ripgrep, ffmpeg and chromium. So an account whose `PATH` holds no
+interpreter at all can install and run a Python MCP server, and the gateway spawns it
+with no shell and no `terminal` toolset. (The claim in `github-weekly.md` that
+`which npx node` as `lucius` returns nothing is true of his `PATH` and misleading about
+the machine.) The role finds that toolchain by glob, because the directory names carry
+version numbers, and asserts on exactly one match so a Hermes upgrade that moves them
+says so instead of failing later as an empty command string.
+
+**The scopes are the narrow part.** `--tools gmail calendar --read-only` selects the
+server's `TOOL_READONLY_SCOPES_MAP`, so the OAuth request is exactly `openid`,
+`userinfo.email`, `userinfo.profile`, `gmail.readonly` and `calendar.readonly`. No
+`drive.readonly`, because `docs` and `sheets` are not in `--tools`. `--read-only` also
+stops every write tool from being registered, so the scope and the absent tools say the
+same thing twice.
+
+`gmail.readonly` is what covers **sent** mail, which the brief's "my commitments"
+section depends on. Gmail's API publishes no sent-specific scope at all: the whole read
+surface is `gmail.readonly` ("View your email messages and settings"),
+`gmail.messages.readonly`, `gmail.metadata` and the drafts, labels and settings
+variants. `SENT` is a label on a message, so reading his own promises and reading his
+inbox are one grant. `gmail.messages.readonly` and `calendar.events.readonly` are
+genuinely narrower at Google, but this server's scope map does not offer them, and
+forking a mail-reading dependency to drop "and settings" is not a good trade.
+
+**Isolation, which is the whole design.** Three jobs, three explicit lists:
+
+| job | `enabled_toolsets` | resolves to |
+| --- | --- | --- |
+| `morning-brief` | `["mcp-google", "no_mcp"]` | `["mcp-google"]` |
+| `morning-check` | `["web", "no_mcp"]` | `["web"]` |
+| `github-weekly` | `["mcp-github", "web", "no_mcp"]` | `["mcp-github", "web"]` |
+
+No run combines mail (untrusted input plus private data) with an outbound channel (web)
+or a private repository (GitHub). See
+[A third layer](#a-third-layer-a-jobs-own-toolsets-and-the-sentinel-that-makes-them-work)
+for why `no_mcp` is on all three and why those lists, not the platform rows, are where
+the isolation lives.
+
+**Google is in neither platform row, so conversation never sees mail.** It does not need
+to be excluded by name: `_merge_mcp_servers` treats a row that already names
+`mcp-github` as a server allow-list, so a second server cannot ride in on the "none
+named, enable them all" default. Resolving the `slack` row with and without a `google`
+server configured gives a byte-identical set. The comment in `hermes.config.yml` that
+predicted this when `mcp-github` was first spelled out is now checked rather than hoped.
+His SOUL block says the same thing in words, so an answer about mail in chat is a
+refusal rather than a silent empty result.
+
+**Nothing from the mail reaches memory.** Four independent reasons, which is three more
+than needed: the job has no `memory` toolset so no memory tool is registered;
+Holographic refuses writes in a cron context by contract ("subagent / cron / flush
+contexts skip writes: no extraction, mirroring or recall counts there");
+`cron_writes: false` closes the one exception that contract leaves open; and
+`auto_extract` and `mirror_memory_writes` are both off by default and unset. Recall
+still *reads* in a cron run, so facts already in memory can surface in a `#morning`
+post. Nothing goes the other way.
+
+**What this does not close, stated plainly.** The isolation bounds a single run, not the
+channel. The brief is posted to `#morning`, Lucius holds `channels:history` app-wide and
+is in that channel, and his Slack turns have `web` and `mcp-github`, so a later
+conversation can read his own `#morning` post. What lands there is his own summary under
+a prompt that forbids reproducing links found inside messages, not raw mail, and his
+SOUL block forbids sending mail content anywhere but the reply of the job that read it.
+That is the mitigation and it is not a wall. Hermes's cron prompt scanning does not help
+here either: it scans the assembled prompt including loaded skills, not tool results, so
+no mail body is ever scanned.
+
+**Credentials.** One file per account, named for the address, in
+`~<agent>/.hermes/google-credentials/`, mode 0600. Seven fields: `token`,
+`refresh_token`, `token_uri`, `client_id`, `client_secret`, `scopes`, `expiry`. The
+consent happens on a machine with a browser, through
+[`hermes-google-oauth.py`](hermes-google-oauth.py), because the `lucius` account has no
+GUI session; the server's own `start_google_auth` tool is disabled by name for the same
+reason. The files go into the `Lucius` 1Password item and Ansible places them from there
+**once and never enforces them**, because the server rewrites the file on every
+access-token refresh. A managed-content task would report changed on every run and
+clobber a live access token. Same division of ownership as `cron/jobs.json`.
+
+They live inside the Hermes home, so `hermes backup` carries them. That is a choice, not
+a default: the backup now holds refresh tokens. It is the right way round, because
+1Password is the source of truth and Google revokes a token in a click, while a
+credential file the agent cannot find is an outage with no compensating control.
+
+Worth knowing in the same breath: `/etc/sudoers.d/custom` on the mini carries
+`%admin ALL = (ALL) NOPASSWD: ALL`, which is this playbook's own doing
+(`default.config.yml`, `tasks/sudoers.yml`). Any admin-group login on that Mac is root
+with no password, so these refresh tokens are exactly as safe as the `mford` account and
+no safer. It also means the habit of asking "which machine's sudo password" has been
+describing a prompt that does not appear.
+
 ### What is host-level, and stays Alfred's
 
 Ollama and the Podman VM are installed once, and their LaunchDaemons name a fixed
@@ -506,6 +619,59 @@ curl -sD- -o/dev/null -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
 ```
 
 As of 2026-12-02 both apps grant the same 16, which is the baseline to compare against.
+
+### A third layer: a job's own toolsets, and the sentinel that makes them work
+
+The allow-list rows above are the two platforms. A **cron job** has a third list of its
+own, and it behaves nothing like the rows do. Both of these were measured against
+Lucius's live config on 2026-12-06, by calling Hermes's own resolvers rather than by
+reading the docs.
+
+**A per-job `enabled_toolsets` REPLACES the `cron` row. It does not narrow within it.**
+`cron/scheduler.py` `_resolve_cron_enabled_toolsets` returns the per-job list and never
+reaches `_get_platform_tools`. The proof is a job that asks for something no row grants:
+
+```
+job enabled_toolsets=['terminal']   ->   ['github', 'terminal']
+```
+
+`terminal` is in neither row and the job got it anyway. So the rows are the **default
+for a job whose list is null**, which both of Lucius's jobs were until now, and not a
+ceiling. The only ceiling is `agent.disabled_toolsets`, which
+`_resolve_cron_disabled_toolsets` layers on top and the agent subtracts last. That is
+what makes the `terminal` above harmless, and it is also the reason the deny list has to
+stay even though an allow-list exists: it is the one of the two that a job cannot
+outrank.
+
+**A per-job list that names no MCP server silently gets every enabled MCP server.**
+`_merge_mcp_into_per_job_toolsets` unions them all in, unless the list names a server or
+carries the `no_mcp` sentinel. With a second server configured:
+
+| `enabled_toolsets` | resolves to |
+| --- | --- |
+| `['web']` | `['github', 'google', 'web']` |
+| `['web', 'no_mcp']` | `['web']` |
+| `['mcp-google']` | `['mcp-google']` |
+| `['mcp-github', 'web', 'no_mcp']` | `['mcp-github', 'web']` |
+
+The natural spelling is the first row, and it is the dangerous one. Writing `['web']` on
+the weather job would have handed it Gmail and GitHub. **Every per-job list here carries
+`no_mcp`**, including the one that names a server and does not need it, so that a
+misspelled server name costs the job all of its tools rather than giving it all of
+them. It fails closed.
+
+**Setting the field is not a CLI operation.** `hermes cron create` and `hermes cron edit`
+have no `--enabled-toolsets` flag. Hermes's docstrings describe it as set "via the
+`cronjob` tool on create/update", the agent's own route, which Lucius deliberately does
+not have. It *is* in the gateway's web API
+(`hermes_cli/web_routers/cron.py`, `_DASHBOARD_UPDATABLE_FIELDS`), which is Michael's
+interface rather than the agent's, so that is the route:
+`PUT /api/cron/jobs/<id>` with `{"updates": {"enabled_toolsets": [...]}}`, the session
+token from `~<agent>/.hermes/auth.json`. Hand-editing `cron/jobs.json` is the other
+option and is not the one taken: the gateway writes run state into that file
+continuously, so a hand edit races it. Either way, read the job back and compare the
+stored list, because a field name the API does not recognise is stored verbatim and
+means nothing.
 
 ### First deploy, and the gap it exposed
 
@@ -1240,6 +1406,28 @@ These live outside the repo:
   Adding a scope takes effect only after **reinstalling** the app to the workspace.
 - **Anthropic API key** with a monthly spend limit set in the Console. API usage is
   billed separately from a Claude subscription.
+- **A Google Cloud project**, for Lucius's read-only mail and calendar, with the Gmail
+  API and the Google Calendar API enabled, and **one** OAuth client: Desktop app type,
+  **External** audience, **published to Production**. One client, not two, because the
+  MCP server takes a single client id and secret even though two accounts consent to it.
+  Production is not optional and is not about polish: in **Testing** status a test
+  user's authorization expires seven days after consent and takes the refresh token with
+  it. Mint the real tokens *after* publishing, because a token minted under Testing can
+  keep its seven-day behaviour. `gmail.readonly` is a restricted scope, so expect either
+  a verification prompt or an "unverified app" warning at consent; the warning is fine
+  for his own accounts. If the mford.io Workspace restricts third-party API access
+  (Admin console → Security → Access and data control → API controls), the client ID has
+  to be allowed there, or the Workspace account's consent fails while the personal one
+  succeeds. Google's "Use this client for an AI-powered agent" setting is **not** needed
+  (this server only calls Google's REST APIs) and cannot be changed on an existing client
+  after 2026-11-12, so leave it off rather than discovering the one-way door later.
+- **Four more fields in the 1Password item `Lucius Agent`**: `google_oauth_client_id`,
+  `google_oauth_client_secret`, and `google_credentials_personal` and
+  `google_credentials_workspace`, each holding one account's credential JSON as produced
+  by [`hermes-google-oauth.py`](hermes-google-oauth.py) on a machine with a browser.
+- **A `#morning` Slack channel** with Lucius in it, its ID in the gitignored `inventory`
+  as `lucius_morning_chat_id`, and the two Google addresses there too as
+  `lucius_google_personal_email` and `lucius_google_workspace_email`.
 - **Control node**: the 1Password CLI (`op` 2.18 or later) and the `community.general`
   and `community.crypto` collections from `requirements.yml`.
 

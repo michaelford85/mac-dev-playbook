@@ -21,8 +21,15 @@ under version control.
   ever reached him.
 - **Job ID:** `0773152019d2`, from the creation output and confirmed in
   `hermes cron list`.
-- **`enabled_toolsets` is null**, so the job inherits his config: the deny list and
-  the `github` MCP server apply to it exactly as they do to a chat turn.
+- **`enabled_toolsets` is null today**, so the job inherits his `cron` platform row: the
+  deny list and the `github` MCP server apply to it exactly as they do to a chat turn.
+  **It has to stop being null** when the Google server is deployed, or a per-job-null job
+  keeps inheriting a row while the isolation design assumes an explicit list. The value
+  to set, **not yet applied**, is `["mcp-github", "web", "no_mcp"]`, which resolves to
+  `["mcp-github", "web"]`. The `no_mcp` sentinel is the part that matters: without it a
+  list naming no MCP server gets every enabled server unioned in, so this job would pick
+  up the Google one. The deny list still applies on top either way, and it is the only
+  one of the two a job cannot outrank.
 - **Schedule:** Mondays `0 8 * * 1`, `America/Chicago`. Twenty-five minutes after
   Alfred's digest and Lucius's own morning check, so three model-using turns never
   land in the same minute on one Mac.
@@ -78,6 +85,17 @@ can carry data in its path. Commit messages, issue titles and release notes on a
 public repository are already attacker-controlled text, which is why his SOUL block
 now says repository text is data written by others and never leaves his Slack reply.
 That instruction is a mitigation; removing the token is the control.
+
+**2026-12-06: the rule has been reached, and the second branch is the one chosen.** Mail
+is implemented on `devel` and not yet deployed. `titan-manor-ops` stays on the token,
+and the mail runs in an isolated job with no GitHub and no web: `morning-brief`, whose
+resolved toolset is `['mcp-google']`. See
+[`morning-brief.md`](morning-brief.md) for the three jobs' lists and for why `no_mcp`
+appears on all three, including this one. This job's own `enabled_toolsets` stops being
+null as part of that change: `["mcp-github", "web", "no_mcp"]`, which resolves to
+`["mcp-github", "web"]`. Without the sentinel it would have resolved to the GitHub
+server plus the Google one, because a per-job list that names no MCP server gets every
+enabled server unioned in.
 
 ## What the first run taught, 2026-12-01
 

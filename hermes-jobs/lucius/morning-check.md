@@ -21,6 +21,9 @@ under version control. If you change the job, change this file in the same commi
   Monday 2026-11-30 07:35 America/Chicago (`-06:00`, so the zone took rather than
   being recorded as UTC). `enabled_toolsets` is null, so it inherits his config:
   the 18-toolset deny list applies to the job as much as to a chat turn.
+  **Out of sync as of 2026-12-06**, deliberately and only on paper: the prompt below
+  now says `#morning`, and the channel, the prompt and `enabled_toolsets` all change
+  together when this is deployed. See "Moving to `#morning`" below.
 - **Job ID:** `b89c5d6a9f3f`, from the creation output and confirmed in
   `hermes cron list`.
 - **Created with the CLI, not through Slack, for two reasons.** Lucius refused to
@@ -43,6 +46,35 @@ under version control. If you change the job, change this file in the same commi
   a `macmini` group var in the gitignored `inventory`, reached through his `slack`
   entry in `hermes.config.yml`. The ID itself is deliberately not written here: this
   repo is public.
+
+### Moving to `#morning`, planned 2026-12-06 and not yet applied
+
+This job moves to the new `#morning` channel to sit beside
+[`morning-brief`](morning-brief.md), at the same 07:35. Three changes, none of them
+live yet:
+
+1. **`--deliver slack:<lucius_morning_chat_id>`**, through `hermes cron edit`. A job's
+   delivery target is a per-job field (`deliver`, `"slack:<id>"` in `jobs.json`), not
+   his home channel, so this moves one job and leaves `github-weekly` in `#briefing`.
+   `#morning`'s ID goes in the gitignored `inventory` beside `#briefing`'s, but unlike
+   that one it is **not** referenced from `hermes.config.yml`: nothing in the role reads
+   it, because jobs are not managed by this playbook. The inventory is where the value
+   is written down, not where Ansible reads it.
+2. **`enabled_toolsets` becomes `["web", "no_mcp"]`**, resolving to `["web"]`. It is
+   null today, which inherits his `cron` platform row, and that stops being safe the
+   moment a second MCP server exists: a per-job list naming no MCP server gets **every
+   enabled server** unioned in, so `["web"]` alone would hand this weather job Gmail and
+   GitHub. `no_mcp` is the whole control. See
+   [`morning-brief.md`](morning-brief.md) for the resolver output that shows it. The CLI
+   cannot set this field; the gateway's web API can, and that file says how.
+3. **One word in the prompt**, `#briefing` to `#morning`. The plan said this job moves
+   "unchanged", and it cannot quite: the prompt names its channel in its first line.
+   Delivery is decided by `--deliver` and not by that word, so a stale name would not
+   misroute anything, but it would have him announce the wrong channel and would leave
+   the tracked prompt disagreeing with where the post lands. One word is the smaller
+   lie to remove. The prompt block below is already the new text, so it will no longer
+   match the live 412-byte `fc89ed2d3f57a6e3…` copy until the edit is applied, and the
+   **Live job** line above says so.
 - **Tools used:** web search and web extraction, and nothing else. Lucius has no
   terminal, no file tools, no browser and no SSH — see the Two agents section of
   [`hermes-host.md`](../../hermes-host.md). A failure to reach the web must therefore
@@ -59,7 +91,7 @@ under version control. If you change the job, change this file in the same commi
 Paste exactly this, with no wrapper text around it:
 
 ```
-Each morning, post a short check-in to #briefing for Chicago, IL (America/Chicago).
+Each morning, post a short check-in to #morning for Chicago, IL (America/Chicago).
 1. Today's weather: high and low in °F, chance of precipitation, and anything notable (wind chill, snow, storms, air quality alerts). Use web search; name the source you used.
 2. One line: 'Lucius is running.' followed by today's date.
 Keep it under 6 lines. If web search fails, say so plainly instead of guessing the weather.
