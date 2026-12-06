@@ -43,6 +43,14 @@
   when: hermes_sandbox | bool
   tags: ['hermes', 'podman', 'sandbox']
 
+# Before hermes.yml, not after: config.yaml names the MCP server's binary by
+# absolute path and the gateway starts at the end of hermes.yml, so the binary
+# and the credentials have to be on disk by then.
+- name: Google mail and calendar, read-only, for the agents that have it.
+  ansible.builtin.import_tasks: google.yml
+  when: hermes_google_accounts | length > 0
+  tags: ['hermes', 'agent', 'google']
+
 - name: Hermes Agent and gateway.
   ansible.builtin.import_tasks: hermes.yml
   tags: ['hermes', 'agent']

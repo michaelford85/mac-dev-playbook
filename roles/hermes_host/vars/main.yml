@@ -43,6 +43,19 @@ hermes_api_timeout: "{{ _hermes_a.api_timeout | default('') }}"
 hermes_ssh_hosts: "{{ _hermes_a.ssh_hosts | default([]) }}"
 hermes_skills: "{{ _hermes_a.skills | default([]) }}"
 
+# Google mail and calendar, read-only, through a local MCP server. Empty for an
+# agent with no google_accounts, which is what keeps every task below a no-op
+# for Alfred rather than something he has to be excluded from by name.
+hermes_google_accounts: "{{ _hermes_a.google_accounts | default([]) }}"
+hermes_workspace_mcp_version: "{{ _hermes_a.workspace_mcp_version | default('') }}"
+# Inside the Hermes home, so it sits with the rest of the agent's own state and
+# `hermes backup` covers it. The files are refresh tokens, so that is a real
+# choice rather than a default: a backup now carries them. It is the right way
+# round anyway, because 1Password is the source of truth and Google can revoke
+# a token in a click, while a credential file the agent cannot find is an
+# outage with no compensating control.
+hermes_google_credentials_dir: "{{ hermes_home }}/.hermes/google-credentials"
+
 hermes_memory_provider: "{{ _hermes_a.memory_provider | default('') }}"
 hermes_memory_plugin_settings_key: "{{ _hermes_a.memory_plugin_settings_key | default('') }}"
 hermes_memory_store_settings: "{{ _hermes_a.memory_store_settings | default({}) }}"

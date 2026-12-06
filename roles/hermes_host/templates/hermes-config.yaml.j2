@@ -73,19 +73,42 @@ plugins:
 
 {% endif %}
 {% if hermes_mcp_servers | length > 0 %}
-# MCP servers. Secrets are NOT written here: ${VAR} is resolved by Hermes at
-# connect time from ~/.hermes/.env, and mcp_servers is the one block its
-# credential scan skips, because a server's env is what it is meant to get.
+# MCP servers, hosted (url + headers) or local (command + args + env). Secrets
+# are NOT written here: ${VAR} is resolved by Hermes at connect time from
+# ~/.hermes/.env, and mcp_servers is the one block its credential scan skips,
+# because a server's env is what it is meant to get.
+#
+# For a local server the ${VAR} path is not optional, it is the only one:
+# tools/mcp_tool_config.py _build_safe_env strips what Hermes itself consumes
+# out of the child's environment, so a credential reaches a stdio server ONLY
+# by being named in this env block. It also drops an entry whose whole value is
+# an unset ${VAR}, so a missing secret means the flag is absent rather than the
+# literal placeholder being passed through.
 mcp_servers:
 {% for name, server in hermes_mcp_servers | dictsort %}
   {{ name }}:
 {% if server.url is defined %}
     url: "{{ server.url }}"
 {% endif %}
+{% if server.command is defined %}
+    command: "{{ server.command }}"
+{% endif %}
+{% if server.args is defined %}
+    args:
+{% for a in server.args %}
+      - "{{ a }}"
+{% endfor %}
+{% endif %}
 {% if server.headers is defined %}
     headers:
 {% for hkey, hval in server.headers | dictsort %}
       {{ hkey }}: "{{ hval }}"
+{% endfor %}
+{% endif %}
+{% if server.env is defined %}
+    env:
+{% for ekey, evalue in server.env | dictsort %}
+      {{ ekey }}: "{{ evalue }}"
 {% endfor %}
 {% endif %}
 {% if server.tools is defined %}

@@ -1,0 +1,165 @@
+---
+# Google mail and calendar, read-only, through a local MCP server that Hermes
+# spawns. Runs only for an agent with google_accounts, which today is Lucius
+# alone: for Alfred every task here is skipped by an empty list rather than by
+# naming him, so adding a third agent needs no change in this file.
+#
+# This file runs BEFORE hermes.yml on purpose. hermes.yml writes config.yaml,
+# which names the server's binary by absolute path, and then starts the
+# gateway. Install the binary after that and the gateway's first MCP connect
+# fails against a path that does not exist yet.
+#
+# Nothing here reaches Michael's Homebrew. Hermes vendors its own toolchain per
+# agent account under ~/.hermes/tools/ (python, node, npm, pnpm, uv, ripgrep,
+# ffmpeg, chromium), so an account whose PATH holds no interpreter at all can
+# still install and run a Python MCP server.
+
+- name: Find the uv Hermes vendored for this agent.
+  ansible.builtin.find:
+    paths: "{{ hermes_home }}/.hermes/tools"
+    patterns: "uv"
+    file_type: file
+    recurse: true
+    depth: 2
+  register: hermes_vendored_uv
+  become: true
+  changed_when: false
+
+- name: Find the Python Hermes vendored for this agent.
+  ansible.builtin.find:
+    paths: "{{ hermes_home }}/.hermes/tools"
+    patterns: "python-*"
+    file_type: directory
+    recurse: false
+  register: hermes_vendored_python
+  become: true
+  changed_when: false
+
+# The tool directory names carry versions (uv-0.13.5-darwin-arm64), so they move
+# under us whenever Hermes updates its own toolchain. Globbing for them is the
+# coupling; this assert is what makes the coupling announce itself. Without it a
+# Hermes upgrade that renamed these would leave the find empty, the install task
+# would run `uv` as the empty string, and the failure would be a shell error
+# several tasks away from its cause.
+- name: Refuse to go on without Hermes's own uv and Python.
+  ansible.builtin.assert:
+    that:
+      - hermes_vendored_uv.files | length == 1
+      - hermes_vendored_python.files | length == 1
+    fail_msg: >-
+      Expected exactly one vendored uv and one vendored Python under
+      {{ hermes_home }}/.hermes/tools, found
+      {{ hermes_vendored_uv.files | length }} and
+      {{ hermes_vendored_python.files | length }}. Hermes ships these and names
+      the directories after their versions, so an upgrade can move them. Look at
+      what is actually in that directory and update this task, rather than
+      installing a second toolchain beside it.
+    quiet: true
+
+- name: Name the vendored toolchain.
+  ansible.builtin.set_fact:
+    hermes_uv_bin: "{{ hermes_vendored_uv.files[0].path }}"
+    hermes_vendored_python_bin: "{{ hermes_vendored_python.files[0].path }}/bin/python3"
+
+# `uv tool install` rather than `uvx` at spawn time. uvx resolves the newest
+# release on every gateway start, which for software that holds a refresh token
+# to the whole mailbox is an unreviewed upgrade on a schedule. The version comes
+# from hermes.config.yml, so changing it is a commit.
+#
+# UV_PYTHON_DOWNLOADS=never keeps this offline-ish and pinned to the interpreter
+# Hermes already vetted: without it uv would quietly fetch its own Python when
+# the one named is rejected, and the agent would end up running on a toolchain
+# nothing in this repo chose.
+- name: Install the Google Workspace MCP server, pinned.
+  ansible.builtin.command:
+    argv:
+      - "{{ hermes_uv_bin }}"
+      - tool
+      - install
+      - "--python"
+      - "{{ hermes_vendored_python_bin }}"
+      - "workspace-mcp=={{ hermes_workspace_mcp_version }}"
+    creates: "{{ hermes_home }}/.local/bin/workspace-mcp"
+  become: true
+  become_user: "{{ hermes_user }}"
+  environment:
+    HOME: "{{ hermes_home }}"
+    UV_PYTHON_DOWNLOADS: never
+    UV_TOOL_BIN_DIR: "{{ hermes_home }}/.local/bin"
+    UV_CACHE_DIR: "{{ hermes_home }}/.cache/uv"
+  notify: Restart hermes gateway
+
+# A `creates:` guard proves a file exists, not that it runs. The binary is named
+# by absolute path in config.yaml and spawned by the gateway with no shell, so
+# "present but not executable by this account" would surface as an MCP connect
+# failure in a log rather than a failed playbook run.
+- name: Prove the installed server actually starts.
+  ansible.builtin.command:
+    argv:
+      - "{{ hermes_home }}/.local/bin/workspace-mcp"
+      - "--help"
+  become: true
+  become_user: "{{ hermes_user }}"
+  environment:
+    HOME: "{{ hermes_home }}"
+  register: hermes_workspace_mcp_help
+  changed_when: false
+
+- name: Confirm it is the server we think it is.
+  ansible.builtin.assert:
+    that: "'Google Workspace MCP Server' in hermes_workspace_mcp_help.stdout"
+    fail_msg: >-
+      {{ hermes_home }}/.local/bin/workspace-mcp ran but did not identify itself
+      as the Google Workspace MCP server. Something else owns that path.
+    quiet: true
+
+- name: Create the directory for the agent's Google credentials.
+  ansible.builtin.file:
+    path: "{{ hermes_google_credentials_dir }}"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0700"
+  become: true
+
+# One file per account, named for the address, which is what the server's
+# CredentialStore looks for (auth/credential_store.py: quote(user_email) plus
+# ".json"). Each holds token, refresh_token, token_uri, client_id,
+# client_secret, scopes and expiry, produced by files/google-oauth-bootstrap.py
+# on a machine with a browser and kept in 1Password.
+#
+# PLACED ONCE, NEVER ENFORCED. The server rewrites this file every time it
+# refreshes the access token (auth/google_auth.py refreshes, then calls
+# store_credential), so `token` and `expiry` change behind Ansible's back. A
+# managed-content task would report changed on every run and clobber a live
+# access token each time. Same reasoning as cron/jobs.json: the agent's runtime
+# owns the file, this role only puts the first copy there.
+#
+# The stat/when split, rather than `force: false`, is so the 1Password lookup is
+# not evaluated on a run that would discard the result anyway. A skipped task
+# does not template its arguments.
+- name: Check which Google credentials are already in place.
+  ansible.builtin.stat:
+    path: "{{ hermes_google_credentials_dir }}/{{ item.email }}.json"
+  loop: "{{ hermes_google_accounts }}"
+  loop_control:
+    label: "{{ item.op_field }}"
+  register: hermes_google_creds_present
+  become: true
+
+- name: Place each Google account's credentials from 1Password, once.
+  ansible.builtin.copy:
+    content: >-
+      {{ lookup('community.general.onepassword', hermes_op_item,
+      field=item.item.op_field, vault=hermes_op_vault) }}
+    dest: "{{ hermes_google_credentials_dir }}/{{ item.item.email }}.json"
+    owner: "{{ hermes_user }}"
+    group: staff
+    mode: "0600"
+  loop: "{{ hermes_google_creds_present.results }}"
+  loop_control:
+    label: "{{ item.item.op_field }}"
+  when: not item.stat.exists
+  become: true
+  no_log: true
+  notify: Restart hermes gateway
