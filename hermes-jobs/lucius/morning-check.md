@@ -61,10 +61,14 @@ live yet:
    it, because jobs are not managed by this playbook. The inventory is where the value
    is written down, not where Ansible reads it.
 2. **`enabled_toolsets` becomes `["web", "no_mcp"]`**, resolving to `["web"]`. It is
-   null today, which inherits his `cron` platform row, and that stops being safe the
-   moment a second MCP server exists: a per-job list naming no MCP server gets **every
-   enabled server** unioned in, so `["web"]` alone would hand this weather job Gmail and
-   GitHub. `no_mcp` is the whole control. See
+   null today, which inherits his `cron` platform row. That inheritance is still safe
+   now that a second MCP server exists -- the row names its servers explicitly, and on
+   the deployed config it resolves without `google`. What is not safe is setting a
+   per-job list without the sentinel: a per-job list naming no MCP server gets **every
+   enabled server** unioned in, so `["web"]` alone resolves, on this host today, to
+   `['github', 'google', 'web']` -- handing this weather job Gmail and GitHub both.
+   Setting `["web"]` would therefore be strictly worse than leaving it null. `no_mcp` is
+   the whole control. See
    [`morning-brief.md`](morning-brief.md) for the resolver output that shows it. The CLI
    cannot set this field; the gateway's web API can, and that file says how.
 3. **One word in the prompt**, `#briefing` to `#morning`. The plan said this job moves

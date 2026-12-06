@@ -87,7 +87,8 @@ now says repository text is data written by others and never leaves his Slack re
 That instruction is a mitigation; removing the token is the control.
 
 **2026-12-06: the rule has been reached, and the second branch is the one chosen.** Mail
-is implemented on `devel` and not yet deployed. `titan-manor-ops` stays on the token,
+was deployed to the mini on 2026-12-06, though no job's `enabled_toolsets` are set yet
+and `morning-brief` is not installed. `titan-manor-ops` stays on the token,
 and the mail runs in an isolated job with no GitHub and no web: `morning-brief`, whose
 resolved toolset is `['mcp-google']`. See
 [`morning-brief.md`](morning-brief.md) for the three jobs' lists and for why `no_mcp`

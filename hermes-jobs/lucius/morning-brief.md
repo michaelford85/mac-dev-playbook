@@ -136,9 +136,22 @@ is true.
 
 ### Status, 2026-12-06
 
-Items 2, 3, 4 and 6 are done. Items 1 and 5 are not, and both are his to do: the
-`#morning` channel exists and Lucius is in it, but its ID is not yet in `inventory`,
-and neither are the two addresses. Nothing is deployed.
+All six items are done, and the role was deployed to the mini on 2026-12-06 with
+`-e hermes_agent=lucius --tags google,agent`: `workspace-mcp` is installed, both
+credential files are in place `0600`, `config.yaml` carries the `google` stdio server,
+and Lucius's gateway restarted onto it. Alfred was verified untouched across the run --
+same `config.yaml`, same `cron/jobs.json`, same gateway PID.
+
+**What is still not done:** no job's `enabled_toolsets` is set, so all of them are still
+null, and `morning-brief` is not installed. `morning-check` still delivers to
+`#briefing`. Until those are applied, this job does not exist and the other two inherit
+the `cron` platform row.
+
+That row was checked on the deployed config, and it is the reassuring half of the
+picture: `slack` and `cron` both resolve to
+`['clarify', 'github', 'memory', 'session_search', 'skills', 'todo', 'web']`, with no
+`google` in either. So the Google server being installed did not, by itself, give
+anything access to mail -- not a Slack turn, and not a job whose list is null.
 
 Four things from doing it are worth keeping, because none of them is visible from the
 result:

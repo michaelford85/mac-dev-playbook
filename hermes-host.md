@@ -346,7 +346,9 @@ Slack reply. That is a mitigation. Taking the token away is the control, and the
 above says when to reach for it.
 
 **2026-12-06: the rule has been reached, and the second branch is the one chosen.**
-Mail is implemented on `devel` and not yet deployed. `titan-manor-ops` stays on the
+Mail was deployed to the mini on 2026-12-06. No job's `enabled_toolsets` are set yet
+and `morning-brief` is not installed, so the isolation below is designed and proven but
+not yet in force. `titan-manor-ops` stays on the
 token and the mail runs in an isolated job without it, which is what
 [the next section](#lucius-reads-mail-and-what-keeps-it-apart) is about.
 The rule is satisfied by the job's `enabled_toolsets`, not by an instruction, which is
