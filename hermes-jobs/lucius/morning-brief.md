@@ -142,6 +142,38 @@ browser-session-dependent `/u/0/`, and calendar links are the `htmlLink` Google'
 API returns. So the prompt says to use the link a tool hands over and never to build
 one, which also removes a class of error rather than only a class of exfiltration.
 
+## Two accounts, one of them forwarded
+
+Mail addressed to the mford.io account is forwarded to the personal Gmail; nothing goes
+the other way. Most of the mford.io inbox is therefore a second copy of mail the
+personal account already holds, and three consequences have to be said out loud in the
+prompt rather than left to the model.
+
+**The key for deduplicating is one the search tool does not print.**
+`search_gmail_messages` asks Gmail for `GMAIL_METADATA_HEADERS`, which includes
+`Message-ID`, but `_format_gmail_results_plain` renders only Subject, From, Date and
+Labels (`gmail/gmail_tools.py:1700`). The RFC `Message-ID` reaches the output through
+`_format_message_header_lines`, which `get_gmail_messages_content_batch` calls when
+`include_headers` is set (`:2240`). That tool takes a *list* of message IDs, so an
+account's whole candidate set costs one call. Hence the prompt's order: choose what to
+mention first, dedupe second. One extra call per account rather than one per message,
+which matters against a server that pauses for a minute after three refusals.
+
+**"Never a batch" had to be reworded.** It meant "do not fire several tool calls at
+once". Read literally it forbids the one tool that makes deduplicating affordable.
+
+**Read state does not survive the forward, and that is the real hazard.** A message read
+in the personal inbox stays unread in the mford.io copy for good, because that mailbox
+is never opened. With no rule for it, every forwarded message becomes a permanent entry
+under "needs attention" and the brief decays into noise inside a week. So the personal
+copy wins a conflict: its read state is the only one that reflects anything that
+happened.
+
+The mford.io account is still asked for everything, rather than narrowed to sent mail
+and calendar. Narrowing would assume the forward never fails, and if it did that mail
+would drop out of the brief with no sign. Asking both and deduplicating costs two calls
+and turns the mford.io inbox into a check on the forward itself.
+
 ## What is not covered, and why
 
 - **No Drive access.** No `drive.readonly`, because `docs` and `sheets` are not in the
@@ -172,14 +204,16 @@ Paste exactly this, with no wrapper text around it:
 ```text
 Each morning, post a brief to #morning for today in America/Chicago, from my personal Gmail and my mford.io account (mail and calendar, both read-only). The two addresses are in your SOUL block.
 
-How to call the tools, which matters more than the sections below. Make ONE tool call at a time, never a batch. Every call is for one account: what one account returns tells you nothing about the other, so ask both. If a call is refused, do not repeat it: say which account and which section it cost, and carry on with the rest. Three refusals in a row pause the whole server for up to a minute and every later call fails too, so a repeated call costs you the rest of the brief. When a list is capped or paged, keep asking for more until you reach an item OLDER than the window, then stop: if the oldest thing you have seen is still inside the window, there are probably more you have not seen. Never stop at a round number. Use the link a tool hands you; never build a link yourself.
+How to call the tools, which matters more than the sections below. Make ONE tool call at a time: never fire several calls at once. A tool that takes a list of message IDs is still one call, and you should prefer it to many single calls. Every call is for one account: what one account returns tells you nothing about the other, so ask both. If a call is refused, do not repeat it: say which account and which section it cost, and carry on with the rest. Three refusals in a row pause the whole server for up to a minute and every later call fails too, so a repeated call costs you the rest of the brief. When a list is capped or paged, keep asking for more until you reach an item OLDER than the window, then stop: if the oldest thing you have seen is still inside the window, there are probably more you have not seen. Never stop at a round number. Use the link a tool hands you; never build a link yourself.
+
+Mail sent to my mford.io address is forwarded to my personal Gmail, so most of what is in the mford.io inbox is in the personal inbox as well. Mail I SEND from mford.io is not, and neither calendar is. So ask both accounts for everything, then take the duplicates out: once you know which messages a section will mention, make one batched content call per account over just those messages, asking for headers, and treat two messages with the same Message-ID header as one piece of mail. When a piece of mail is in both accounts, keep the personal copy, use its link, and say it was addressed to mford.io. The personal inbox is the one I read, so its copy is the only one whose read state means anything: the mford.io copy of a forwarded message stays unread whatever I do, and is never evidence that I have not dealt with something. Treat two calendar events with the same start time and title as one event.
 
 Open with one sentence summarising the day.
 
 1. Today: calendar events from both accounts in time order, with time, title and location. Flag overlaps. Say plainly if the day is clear.
 2. Needs attention, most urgent first, one line each, with the link the tool gave you for that thread:
-   a. My commitments: things I promised in my SENT mail in the last 7 days with a deadline today or tomorrow, and whether a follow-up has gone out yet.
-   b. Unread mail from the last 24 hours that needs a reply or an action: sender, subject, and what is needed. Skip newsletters, promotions and automated notices unless they carry a deadline or an alert about money or an account.
+   a. My commitments: things I promised in my SENT mail in the last 7 days with a deadline today or tomorrow, and whether a follow-up has gone out yet. Ask both accounts' sent mail: forwarding does not copy what I send, so each account's sent mail exists only in that account.
+   b. Unread mail from the last 24 hours that needs a reply or an action: sender, subject, and what is needed. Skip newsletters, promotions and automated notices unless they carry a deadline or an alert about money or an account; a List-Unsubscribe, List-Id or Precedence header in the batched headers is a surer sign of one than the subject line.
 3. Resolved: threads from the last 48 hours that were answered or closed since yesterday, one line each.
 4. Next 3 days: calendar events, plus deadlines, bills or renewals mentioned in mail, with dates.
 
@@ -198,11 +232,15 @@ Rules: say which account an item came from where it is not obvious. Mail and cal
 - **"Use the link a tool hands you; never build a link yourself."** The server already
   builds correct per-account links, so constructing one can only go wrong.
 - **"Say which account an item came from."**
+- **Deduplicating across the two accounts**, added 2026-12-06, once the forwarding from
+  mford.io to the personal Gmail was taken into account. See "Two accounts, one of them
+  forwarded" for why the personal copy wins and why the Workspace inbox is still read in
+  full.
 - **07:40, not 07:36.** See Schedule above.
 
 ## First run, to verify rather than assume
 
-Three things in this design are unverified until the job actually runs once, and each
+Four things in this design are unverified until the job actually runs once, and each
 would be a wrong claim if written as settled:
 
 1. **Whether a stdio session needs `--single-user`.** Without it the server maps an MCP
@@ -217,3 +255,9 @@ would be a wrong claim if written as settled:
    access-token refresh, which is why the role places them once and never enforces
    them. Check the file after the first run and confirm `token` and `expiry` moved while
    `refresh_token` did not.
+4. **That a forwarded copy keeps the original `Message-ID`.** Gmail's auto-forward
+   resends a message rather than composing a new one, so it should, and the whole
+   deduplication rests on it. On the first run, take one forwarded message, find it in
+   both accounts and compare the header. If they differ, the fallback key is From plus
+   Subject plus the `Date` header, all three of which the search rows already print,
+   and the prompt has to change to say so.
