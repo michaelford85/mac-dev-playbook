@@ -127,10 +127,46 @@ is true.
    `lucius_google_workspace_email`. They cannot go in this file: it is tracked and the
    repo is public. The server has no tool that lists authenticated accounts, so the
    agent learns them from his SOUL block, which is rendered from those inventory vars.
-6. **Four fields in the `Lucius` 1Password item**: `google_oauth_client_id`,
+6. **Four fields in the `Lucius Agent` item of the `Lucius` vault**, which is
+   what `op_item` and `op_vault` name in `hermes.config.yml`:
+   `google_oauth_client_id`,
    `google_oauth_client_secret`, and `google_credentials_personal` and
    `google_credentials_workspace`, each holding one account's credential JSON as
    produced by [`hermes-google-oauth.py`](../../hermes-google-oauth.py).
+
+### Status, 2026-12-06
+
+Items 2, 3, 4 and 6 are done. Items 1 and 5 are not, and both are his to do: the
+`#morning` channel exists and Lucius is in it, but its ID is not yet in `inventory`,
+and neither are the two addresses. Nothing is deployed.
+
+Four things from doing it are worth keeping, because none of them is visible from the
+result:
+
+- **Production is what required the two pages on `mford.io`.** Google refuses the switch
+  out of Testing for an External app unless Branding carries an app name, a support
+  email, a homepage URL *and* a privacy policy URL, the last two on a domain that is
+  authorised in the project and verified with Google. That, and nothing about Lucius
+  itself, is why `https://mford.io/lucius/` and `https://mford.io/privacy/` now exist, in
+  the `michaelford85/mford.io` Hugo repo as `content/lucius.md` and `content/privacy.md`.
+  Deleting them would not break a running Lucius, but it would strand the OAuth app the
+  next time Google re-checks those URLs.
+- **The domain verified itself.** `mford.io` was already carrying a
+  `google-site-verification` TXT record from its Workspace setup, so adding the Search
+  Console property auto-verified through "Domain name provider" with no DNS change. That
+  one record is now load-bearing for two things at once; the apex TXT set also holds the
+  SPF record, so it is a bad record set to edit carelessly.
+- **The Workspace side needed nothing.** `mford.io` has API controls set to "Allow users
+  to access any third-party apps", so the client did not have to be marked trusted in the
+  admin console. If that policy is ever tightened, the Workspace account's consent will
+  fail while the personal Gmail keeps working, which is a confusing way to find out.
+- **The OAuth user cap is per project and per lifetime.** Unverified apps are capped at
+  100 consenting users and the count cannot be reset, so throwaway accounts are not free.
+  Two are used.
+
+Expect the "Google hasn't verified this app" interstitial at every consent, now and in
+future: it is the normal state for an unverified app holding restricted scopes, not a
+fault. Continue past it through **Advanced**.
 
 ## Links
 
