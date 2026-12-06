@@ -446,6 +446,23 @@ reason. The files go into the `Lucius` 1Password item and Ansible places them fr
 access-token refresh. A managed-content task would report changed on every run and
 clobber a live access token. Same division of ownership as `cron/jobs.json`.
 
+**The tokenless pre-flight**, which is worth knowing before the real deploy:
+
+```bash
+ansible-playbook hermes-host.yml --check --diff -e hermes_agent=lucius \
+  --tags google --skip-tags google-credentials
+```
+
+`google-credentials` exists as a tag precisely so this works: `copy` templates its
+`content` before the module runs, check mode or not, so leaving those two tasks in would
+fire the 1Password lookup and a tokenless check run would die there instead of
+reporting. Run 2026-12-06: `ok=9 changed=3 skipped=2 failed=0`, the toolchain globs
+matched one uv and one Python, nothing was created, and both gateway PIDs and both
+`config.yaml` hashes were unchanged afterwards. The same run found a real defect, now
+fixed: `command` does not support check mode, so the smoke test is skipped and the
+assert that reads its output has to be guarded on the command having actually run, or
+`--check` fails on a result it was never going to be given.
+
 They live inside the Hermes home, so `hermes backup` carries them. That is a choice, not
 a default: the backup now holds refresh tokens. It is the right way round, because
 1Password is the source of truth and Google revokes a token in a click, while a

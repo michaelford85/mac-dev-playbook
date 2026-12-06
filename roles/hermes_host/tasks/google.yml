@@ -105,6 +105,10 @@
   register: hermes_workspace_mcp_help
   changed_when: false
 
+# Guarded on the command having actually run. `command` does not support check
+# mode, so a --check run skips the task above and registers a result with no
+# stdout at all: an unguarded assert then fails on a result it was never going
+# to be given, which makes --check unusable for exactly the run it is for.
 - name: Confirm it is the server we think it is.
   ansible.builtin.assert:
     that: "'Google Workspace MCP Server' in hermes_workspace_mcp_help.stdout"
@@ -112,6 +116,7 @@
       {{ hermes_home }}/.local/bin/workspace-mcp ran but did not identify itself
       as the Google Workspace MCP server. Something else owns that path.
     quiet: true
+  when: not (hermes_workspace_mcp_help.skipped | default(false))
 
 - name: Create the directory for the agent's Google credentials.
   ansible.builtin.file:
@@ -138,6 +143,11 @@
 # The stat/when split, rather than `force: false`, is so the 1Password lookup is
 # not evaluated on a run that would discard the result anyway. A skipped task
 # does not template its arguments.
+# These two carry their own tag for two reasons. A rotated credential can be
+# re-placed without re-running the install, and a --check run can exercise
+# everything else without a 1Password service-account token: `copy` templates
+# its `content` before the module runs, check mode or not, so the lookup fires
+# and a tokenless check run would die here rather than reporting.
 - name: Check which Google credentials are already in place.
   ansible.builtin.stat:
     path: "{{ hermes_google_credentials_dir }}/{{ item.email }}.json"
@@ -146,6 +156,7 @@
     label: "{{ item.op_field }}"
   register: hermes_google_creds_present
   become: true
+  tags: ['google-credentials']
 
 - name: Place each Google account's credentials from 1Password, once.
   ansible.builtin.copy:
@@ -163,3 +174,4 @@
   become: true
   no_log: true
   notify: Restart hermes gateway
+  tags: ['google-credentials']
