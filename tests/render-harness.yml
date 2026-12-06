@@ -14,15 +14,8 @@
     # hermes.config.yml sets hermes_agent: alfred and reaches this play through
     # vars_files, which outranks play vars -- a play var here would be ignored
     # and you would silently render Alfred twice. Extra vars outrank both.
-    # Play vars outrank vars_files, so these replace the 1Password lookups.
-    hermes_secrets:
-      slack_bot_token: DUMMY-BOT-TOKEN
-      slack_app_token: DUMMY-APP-TOKEN
-      slack_allowed_users: DUMMY-ALLOWED-USERS
-      anthropic_api_key: DUMMY-ANTHROPIC-KEY
-    hermes_extra_secrets:
-      github_pat: DUMMY-GITHUB-PAT
-    # Gitignored inventory values.
+    # Gitignored inventory values. These exist ONLY in the inventory, so
+    # hermes.config.yml does not define them and a play var is enough.
     hermes_slack_chat_id: C_DUMMY_ALFRED
     hermes_slack_user_id: U_DUMMY_USER
     hermes_slack_scope_id: T_DUMMY_SCOPE
@@ -30,6 +23,8 @@
     lucius_slack_user_id: U_DUMMY_USER
     lucius_slack_scope_id: T_DUMMY_SCOPE
     hermes_infra01_host: infra01.invalid
+    lucius_google_personal_email: personal@dummy.invalid
+    lucius_google_workspace_email: workspace@dummy.invalid
   tasks:
     - name: Load the role's per-agent resolution.
       ansible.builtin.include_vars:
@@ -42,6 +37,32 @@
     - name: Re-anchor the preferences file for this playbook's location.
       ansible.builtin.set_fact:
         hermes_preferences_file: "../hermes-preferences.md"
+
+    # Dummy secrets, so a render needs no 1Password and no token in the shell.
+    #
+    # set_fact, not play vars. hermes.config.yml defines both of these names and
+    # reaches this play through vars_files, which OUTRANKS play vars (14 beats
+    # 12) -- the opposite of what a comment here claimed until 2026-12-06. The
+    # claim was never true and never noticed, because nothing checked: the
+    # dummies were ignored, hermes.env.j2 ran the real 1Password lookups, and a
+    # render only succeeded in a shell that happened to carry a service-account
+    # token. Rendering is supposed to be the thing you can do before you have
+    # one, so this is the fix rather than a note.
+    #
+    # hermes_extra_secrets must carry EVERY name any agent's secret_fields can
+    # hold: hermes.env.j2 indexes it by field name, so a missing one is an
+    # undefined-key error at render time, not a blank line.
+    - name: Replace the 1Password lookups with dummies.
+      ansible.builtin.set_fact:
+        hermes_secrets:
+          slack_bot_token: DUMMY-BOT-TOKEN
+          slack_app_token: DUMMY-APP-TOKEN
+          slack_allowed_users: DUMMY-ALLOWED-USERS
+          anthropic_api_key: DUMMY-ANTHROPIC-KEY
+        hermes_extra_secrets:
+          github_pat: DUMMY-GITHUB-PAT
+          google_oauth_client_id: DUMMY-GOOGLE-CLIENT-ID
+          google_oauth_client_secret: DUMMY-GOOGLE-CLIENT-SECRET
 
     - name: Make the output directory.
       ansible.builtin.file:
