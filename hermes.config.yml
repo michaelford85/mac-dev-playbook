@@ -281,7 +281,7 @@ hermes_agents:
       # --tool-tier core keeps the tool list short, and start_google_auth is
       # disabled by name: it exists to open a browser for the OAuth dance, and
       # this account has no GUI session. The consent happens elsewhere (see
-      # files/google-oauth-bootstrap.py) and arrives here as a credential file.
+      # hermes-google-oauth.py) and arrives here as a credential file.
       #
       # WORKSPACE_MCP_DISABLE_LOCAL_FILES turns off the server's local file
       # reads entirely rather than relying on its own path sandbox. Attachments
