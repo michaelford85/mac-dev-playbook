@@ -27,10 +27,19 @@ flowchart LR
     oracle["Home channel: oracle"]
     lapp["Lucius app<br/>Socket Mode + /lucius"]
     briefing["Home channel: briefing"]
+    morning["Channel: morning"]
   end
 
   subgraph cloud["Model provider"]
     anthropic["Anthropic API<br/>default model"]
+  end
+
+  subgraph githubcloud["GitHub"]
+    ghmcp["GitHub MCP server, hosted<br/>read-only, fine-grained token<br/>four repositories"]
+  end
+
+  subgraph google["Google"]
+    gapi["Gmail + Calendar APIs<br/>personal + Workspace accounts<br/>read-only scopes"]
   end
 
   subgraph nuc["Ansible control node (NUC)"]
@@ -50,8 +59,11 @@ flowchart LR
     end
     subgraph luciususer["lucius user: hidden, non-admin, no login"]
       lgateway["Lucius gateway<br/>LaunchDaemon"]
-      lcron["Scheduler<br/>morning-check 07:35 CT"]
-      lweb["Web search + extract<br/>his only outward tools"]
+      lcron["Scheduler, one toolset list per job<br/>morning-check 07:35 CT: web only<br/>morning-brief 07:40 CT: Google only<br/>github-weekly Mon 08:00 CT: GitHub + web"]
+      lweb["Web search + extract"]
+      lgh["GitHub MCP client<br/>HTTP"]
+      lgoogle["workspace-mcp<br/>local stdio server, pinned<br/>Gmail + Calendar, read-only"]
+      lcreds[("~/.hermes/google-credentials<br/>one file per account, 0600")]
     end
   end
 
@@ -76,8 +88,14 @@ flowchart LR
   lgateway -- "outbound WebSocket" --> lapp
   lgateway -- "prompts + tool calls" --> anthropic
   lcron --> lgateway
-  lgateway --> lweb
-  lgateway -- "posts results" --> briefing
+  lgateway -- "chat, morning-check, github-weekly" --> lweb
+  lgateway -- "chat, github-weekly" --> lgh
+  lgh -- "HTTPS" --> ghmcp
+  lgateway -- "morning-brief only" --> lgoogle
+  lcreds -. "refresh tokens" .-> lgoogle
+  lgoogle -- "OAuth, both accounts" --> gapi
+  lgateway -- "github-weekly" --> briefing
+  lgateway -- "morning-check, morning-brief" --> morning
   op -- "secrets at run time" --> playbook
   playbook -- "SSH + Ansible" --> mini
 ```
