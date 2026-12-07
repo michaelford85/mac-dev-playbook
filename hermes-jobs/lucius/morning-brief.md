@@ -92,15 +92,32 @@ So it is set through the gateway's web API, which is Michael's interface and not
 agent's:
 
 ```
-PUT http://127.0.0.1:<gateway port>/api/cron/jobs/<job id>
-X-Hermes-Session-Token: <from ~lucius/.hermes/auth.json>
+PUT http://127.0.0.1:<gateway port>/api/cron/jobs/<job id>?profile=default
+x-hermes-gateway-ticket: <single-use ticket, see below>
+Content-Type: application/json
 {"updates": {"enabled_toolsets": ["mcp-google", "no_mcp"]}}
 ```
 
-The port is whatever the gateway is listening on (`lsof -nP -iTCP -sTCP:LISTEN`), and
-the token is in `~lucius/.hermes/auth.json`. Read the job back afterwards and compare
-the stored list: an unvalidated field name would be stored verbatim and would silently
-mean nothing.
+**There is no static token to read.** The earlier note here said the session token was
+in `~lucius/.hermes/auth.json`; it is not (that file holds the Anthropic credential
+pool), and the gateway-hosted listener deliberately never publishes its
+`X-Hermes-Session-Token`, in `GET /` or in its host record (`gateway/run_api.py`:
+"Local clients authenticate with tickets minted on the owner-only control socket"). What
+works, as used on 2026-12-06:
+
+- **Mint a ticket as `lucius`** with `hermes gateway tickets --serve`. Its first stdout
+  line is a hello whose `endpoint.api_origin` is the live `http://127.0.0.1:<port>`, which
+  is the authoritative port (it changes on every gateway restart). Write
+  `{"id":1,"purpose":"native-http"}` to its stdin and read back `ticket`. One ticket per
+  HTTP call: they are single-use. Never print one.
+- **Send it as `x-hermes-gateway-ticket`, with no `Origin` header** (a browser Origin
+  disqualifies the native path, `hermes_cli/dashboard_auth/native_http.py`).
+- **Name the profile explicitly**, `?profile=default`. Every `/api/cron/jobs` route
+  answers `403 profile_scope_mismatch` without one, by design.
+
+Read the job back afterwards from `cron/jobs.json` itself, not from the PUT's response,
+and compare the stored list: an unvalidated field name would be stored verbatim and
+would silently mean nothing.
 
 Editing `cron/jobs.json` by hand is the other option and is **not** the one taken: the
 gateway writes run state into that file continuously, so a hand edit races it.
@@ -142,10 +159,10 @@ credential files are in place `0600`, `config.yaml` carries the `google` stdio s
 and Lucius's gateway restarted onto it. Alfred was verified untouched across the run --
 same `config.yaml`, same `cron/jobs.json`, same gateway PID.
 
-**What is still not done:** no job's `enabled_toolsets` is set, so all of them are still
-null, and `morning-brief` is not installed. `morning-check` still delivers to
-`#briefing`. Until those are applied, this job does not exist and the other two inherit
-the `cron` platform row.
+**What was still not done at that point:** no job's `enabled_toolsets` was set, so all
+of them were null, and `morning-brief` was not installed. `morning-check` still
+delivered to `#briefing`. (`morning-check` moved and got its list the same evening; see
+[`morning-check.md`](morning-check.md).)
 
 That row was checked on the deployed config, and it is the reassuring half of the
 picture: `slack` and `cron` both resolve to

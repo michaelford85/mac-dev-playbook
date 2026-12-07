@@ -21,9 +21,11 @@ under version control. If you change the job, change this file in the same commi
   Monday 2026-11-30 07:35 America/Chicago (`-06:00`, so the zone took rather than
   being recorded as UTC). `enabled_toolsets` is null, so it inherits his config:
   the 18-toolset deny list applies to the job as much as to a chat turn.
-  **Out of sync as of 2026-12-06**, deliberately and only on paper: the prompt below
-  now says `#morning`, and the channel, the prompt and `enabled_toolsets` all change
-  together when this is deployed. See "Moving to `#morning`" below.
+  **Moved to `#morning` on 2026-12-06, and in sync again, exactly.** The stored
+  `prompt` is byte-for-byte the block below, **411 bytes, sha256 `b5f7dff6a28bda0f…`**;
+  the tracked block with `#morning` put back to `#briefing` hashes to the old 412-byte
+  `fc89ed2d3f57a6e3…`, so the one word is the whole change. `enabled_toolsets` is
+  `["web", "no_mcp"]`, read back from `jobs.json`. See "Moving to `#morning`" below.
 - **Job ID:** `b89c5d6a9f3f`, from the creation output and confirmed in
   `hermes cron list`.
 - **Created with the CLI, not through Slack, for two reasons.** Lucius refused to
@@ -42,16 +44,18 @@ under version control. If you change the job, change this file in the same commi
 - **Schedule:** daily `35 7 * * *`, `America/Chicago`. Five minutes after Alfred's
   digest, which is deliberate: the two agents share a Mac and two model-using turns
   at the same minute is the one collision this host can actually feel.
-- **Delivery:** Lucius's home channel, `#briefing` — its ID is `lucius_slack_chat_id`,
-  a `macmini` group var in the gitignored `inventory`, reached through his `slack`
-  entry in `hermes.config.yml`. The ID itself is deliberately not written here: this
-  repo is public.
+- **Delivery:** `#morning` since 2026-12-06 — its ID is `lucius_morning_chat_id`, a
+  `macmini` group var in the gitignored `inventory`. Until then it was Lucius's home
+  channel, `#briefing` (`lucius_slack_chat_id`), where `github-weekly` still posts. The
+  IDs themselves are deliberately not written here: this repo is public.
 
-### Moving to `#morning`, planned 2026-12-06 and not yet applied
+### Moving to `#morning`, applied 2026-12-06
 
-This job moves to the new `#morning` channel to sit beside
-[`morning-brief`](morning-brief.md), at the same 07:35. Three changes, none of them
-live yet:
+This job moved to the new `#morning` channel to sit beside
+[`morning-brief`](morning-brief.md), at 07:35 as before. Three changes, each read back
+from `jobs.json`: the `enabled_toolsets` write (2) first, through the gateway API as
+`morning-brief.md` describes, then (1) and (3) together in one `hermes cron edit`, which
+left the stored toolsets as they were:
 
 1. **`--deliver slack:<lucius_morning_chat_id>`**, through `hermes cron edit`. A job's
    delivery target is a per-job field (`deliver`, `"slack:<id>"` in `jobs.json`), not
@@ -60,8 +64,8 @@ live yet:
    that one it is **not** referenced from `hermes.config.yml`: nothing in the role reads
    it, because jobs are not managed by this playbook. The inventory is where the value
    is written down, not where Ansible reads it.
-2. **`enabled_toolsets` becomes `["web", "no_mcp"]`**, resolving to `["web"]`. It is
-   null today, which inherits his `cron` platform row. That inheritance is still safe
+2. **`enabled_toolsets` became `["web", "no_mcp"]`**, resolving to `["web"]`. It was
+   null until then, which inherits his `cron` platform row. That inheritance is still safe
    now that a second MCP server exists -- the row names its servers explicitly, and on
    the deployed config it resolves without `google`. What is not safe is setting a
    per-job list without the sentinel: a per-job list naming no MCP server gets **every
@@ -76,9 +80,8 @@ live yet:
    Delivery is decided by `--deliver` and not by that word, so a stale name would not
    misroute anything, but it would have him announce the wrong channel and would leave
    the tracked prompt disagreeing with where the post lands. One word is the smaller
-   lie to remove. The prompt block below is already the new text, so it will no longer
-   match the live 412-byte `fc89ed2d3f57a6e3…` copy until the edit is applied, and the
-   **Live job** line above says so.
+   lie to remove. Staged on the mini from this file's block, checksum-verified on
+   arrival, passed as `--prompt "$(cat …)"`, and read back equal to the byte.
 - **Tools used:** web search and web extraction, and nothing else. Lucius has no
   terminal, no file tools, no browser and no SSH — see the Two agents section of
   [`hermes-host.md`](../../hermes-host.md). A failure to reach the web must therefore
