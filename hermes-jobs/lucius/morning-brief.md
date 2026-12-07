@@ -40,6 +40,13 @@ under version control.
   jobs are not managed by this playbook, and the value is passed to
   `hermes cron create --deliver slack:<id>` by hand. The inventory is where the value
   is written down, not where Ansible reads it from.
+- **Delivered raw, `wrap_response: false`** (`hermes cron edit --no-wrap-response`,
+  2026-12-06). Hermes's default cron wrapper adds a "Cronjob Response" header and a
+  footer saying "To stop or manage this job, send me a new message". Lucius cannot:
+  his Slack turns have no cron tool, and his SOUL block says jobs are installed for
+  him, not by him. A footer offering what the agent can neither do nor is allowed to
+  do is worse than none. A per-job boolean overrides the global `cron.wrap_response`
+  (`cron/scheduler_delivery.py`, `_should_wrap_cron_response`).
 - **Tools:** the `google` MCP server and nothing else. See "Isolation" below, which is
   the whole point of the job's shape.
 

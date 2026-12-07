@@ -44,6 +44,11 @@ under version control. If you change the job, change this file in the same commi
 - **Schedule:** daily `35 7 * * *`, `America/Chicago`. Five minutes after Alfred's
   digest, which is deliberate: the two agents share a Mac and two model-using turns
   at the same minute is the one collision this host can actually feel.
+- **Delivered raw, `wrap_response: false`**, since 2026-12-06, for the reason
+  [`morning-brief.md`](morning-brief.md) gives: the default wrapper's footer tells the
+  reader to message Lucius to stop or manage the job, which he has no tool for and is
+  not allowed to do. Set with `hermes cron edit --no-wrap-response`; the prompt and
+  `enabled_toolsets` read back unchanged.
 - **Delivery:** `#morning` since 2026-12-06 — its ID is `lucius_morning_chat_id`, a
   `macmini` group var in the gitignored `inventory`. Until then it was Lucius's home
   channel, `#briefing` (`lucius_slack_chat_id`), where `github-weekly` still posts. The
