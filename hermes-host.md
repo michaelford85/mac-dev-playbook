@@ -5,7 +5,8 @@
 each reached through its own Slack app in The Cave workspace, each in its own macOS
 account: **Alfred**, the homelab agent, who runs tool commands in a sandboxed Linux
 container and reads infra01 over read-only SSH; and **Lucius**, the personal agent,
-who has web search and nothing else. One agent per run, selected with
+who has web search and read-only GitHub, and whose `morning-brief` job alone reads
+Gmail and Google Calendar, also read-only. One agent per run, selected with
 `-e hermes_agent=<name>` — see [Two agents](#two-agents).
 
 It is a separate playbook from `main.yml` on purpose. `main.yml` configures my own
@@ -143,7 +144,7 @@ The mini runs two agents. They share the hardware and nothing else.
 | Slack app / command | Alfred, `/hermes` | Lucius, `/lucius` |
 | Home channel | `#oracle` | `#briefing` |
 | Gateway daemon | `com.titanmanor.hermes-gateway` | `com.titanmanor.lucius-gateway` |
-| Tools | terminal in a container sandbox, SSH to infra01, web, memory, skills, cron | web search and web extract, memory, skills, cron, and GitHub read-only through an MCP server |
+| Tools | terminal in a container sandbox, SSH to infra01, web, memory, skills, cron | web search and web extract, memory, skills, cron, and GitHub read-only through an MCP server; Gmail and Google Calendar read-only through a local MCP server, in the `morning-brief` job only |
 | Tool restriction | deny list only (`computer_use`, `desktop_ui`): his job is reaching the homelab | allow-list **and** deny list — `platform_toolsets` for `slack` and `cron`, plus 18 denied leaf toolsets |
 | GitHub | none | hosted MCP server, read-only, four repositories — see below |
 | Terminal sandbox | Podman VM, `python:3.11-slim` + ssh | none; no `terminal:` block in his config at all |
