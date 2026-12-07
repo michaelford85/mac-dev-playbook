@@ -433,3 +433,17 @@ through `run_job` and the same toolset resolution.
   dropped the mford.io copies of forwarded mail "which matched by Message-ID". That is
   the agent's own account. Nobody has yet compared the header on one forwarded message
   in both mailboxes by hand, so this item is still open.
+
+### The second run, with the calendar list, 2026-12-06 19:20
+
+One manual run after the calendar list was installed, delivered to `#morning`.
+workspace-mcp's log shows two `list_calendars` calls (one per account), then seven
+`get_events`: the personal primary, the five other listed personal calendars in the
+order listed, and the mford.io primary, each over today and the next 3 days. **No
+calendar outside the list was read.** An ID containing `#` and `%43` worked as given.
+Events from a non-primary calendar came out with its name in brackets. Every call was
+again `mcp__google__*`, and memory was again gated off.
+
+Still open: **birthdays.** Google now keeps them in each account's primary calendar
+rather than in a separate Birthdays calendar, so reading `primary` should include them,
+but no birthday fell inside this run's window. Confirm on the first brief that has one.
