@@ -19,9 +19,14 @@ under version control.
   without its list. The stored `prompt` was read back out of `jobs.json` and is
   byte-for-byte the block below as it stood then, **3570 bytes, sha256
   `4a4c9732d601fd21…`**. First scheduled run 2026-12-07 07:40 `-06:00`.
-  **Out of sync on paper since 2026-12-06**, deliberately: the block below now reads a
-  listed set of calendars rather than each primary, and is installed only once the two
-  calendar variables are in `inventory`. See "Which calendars" below.
+  **Calendar list installed 2026-12-06, in sync again, exactly.** The block below
+  (**4202 bytes, sha256 `2992b8a61223019f…`**) was rendered with the two inventory
+  lists (6 personal calendars, the mford.io primary) and installed with
+  `hermes cron edit`. Read back out of `jobs.json`: the stored prompt is byte-for-byte
+  the rendered text, **4444 bytes, sha256 `05d731e8919f739d…`**, and with the two lists
+  put back to their placeholders it is byte-for-byte the block below. The edit left
+  `enabled_toolsets` at `["mcp-google", "no_mcp"]`, and all three jobs resolved as in
+  the table below. See "Which calendars".
 - **Job ID:** `a115a4a45507`, from the creation output.
 - **Schedule:** daily `40 7 * * *`, `America/Chicago`. Alfred's digest is 07:30 and
   Lucius's weather check-in is 07:35; 07:40 rather than the 07:36 first planned,
