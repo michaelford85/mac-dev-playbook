@@ -336,3 +336,31 @@ would be a wrong claim if written as settled:
    both accounts and compare the header. If they differ, the fallback key is From plus
    Subject plus the `Date` header, all three of which the search rows already print,
    and the prompt has to change to say so.
+
+### What the first run showed, 2026-12-06 18:47
+
+One manual run, `hermes cron run a115a4a45507`, delivered to `#morning`
+(`delivery_outcome: delivered`). Two minutes, 12 model calls, 11 tool calls. Note that
+`cron run` executed it at once in the CLI's own process (`source=direct`, its own PID)
+rather than on the gateway's next tick as its help text says; the run still goes
+through `run_job` and the same toolset resolution.
+
+- **Isolation held in practice, not only in the resolver.** The scheduler logged
+  "39 MCP tool(s) available", which is every server's discovered tools (`github` 30,
+  `google` 9). The session itself was given 9, all Google's, and every call it made was
+  `mcp__google__*` (plus `tool_describe`, the tool-search meta tool). Memory was
+  withheld: "the 'memory' toolset is gated off for this session".
+- **1. `--single-user` is not needed.** Every call succeeded without it, for both
+  accounts.
+- **2. `--tool-tier core` registers nine tools:** `search_gmail_messages`,
+  `get_gmail_message_content`, `get_gmail_messages_content_batch`, `list_calendars`,
+  `get_events`, and the four MCP plumbing tools `list_resources`, `read_resource`,
+  `list_prompts`, `get_prompt`. There is no separate sent-mail tool; sent mail is a
+  search. Every section of the prompt could be filled.
+- **3. The credential files survive a refresh.** Both access tokens had expired before
+  the run. Afterwards, in both files, `token` and `expiry` had moved, `refresh_token`
+  was unchanged (compared by hash), and the mode was still `0600`.
+- **4. `Message-ID` dedup: reported, not independently checked.** The brief says it
+  dropped the mford.io copies of forwarded mail "which matched by Message-ID". That is
+  the agent's own account. Nobody has yet compared the header on one forwarded message
+  in both mailboxes by hand, so this item is still open.
