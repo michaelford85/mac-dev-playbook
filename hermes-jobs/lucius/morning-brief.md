@@ -10,7 +10,16 @@ commit.
 This file is the tracked source of truth for the prompt, because the live copy is not
 under version control.
 
-- **Live job:** not installed yet. See "What has to exist first" below.
+- **Live job:** **installed 2026-12-06, in sync, exactly.** Created with
+  `hermes cron create --paused` as the `lucius` user, from the block below staged on the
+  mini and checksum-verified on arrival; `enabled_toolsets` set to
+  `["mcp-google", "no_mcp"]` through the gateway API while it was still paused; all three
+  jobs resolved with Hermes's own `_resolve_cron_enabled_toolsets` (this one to
+  `['mcp-google']`); and only then resumed. Created paused so that it was never scheduled
+  without its list. The stored `prompt` was read back out of `jobs.json` and is
+  byte-for-byte the block below, **3570 bytes, sha256 `4a4c9732d601fd21…`**. First
+  scheduled run 2026-12-07 07:40 `-06:00`.
+- **Job ID:** `a115a4a45507`, from the creation output.
 - **Schedule:** daily `40 7 * * *`, `America/Chicago`. Alfred's digest is 07:30 and
   Lucius's weather check-in is 07:35; 07:40 rather than the 07:36 first planned,
   because a Slack-posting turn takes minutes rather than seconds and the mini is
