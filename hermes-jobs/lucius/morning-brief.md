@@ -46,7 +46,8 @@ under version control.
   his Slack turns have no cron tool, and his SOUL block says jobs are installed for
   him, not by him. A footer offering what the agent can neither do nor is allowed to
   do is worse than none. A per-job boolean overrides the global `cron.wrap_response`
-  (`cron/scheduler_delivery.py`, `_should_wrap_cron_response`).
+  (`cron/scheduler_delivery.py`, `_should_wrap_cron_response`). Verified in Slack on
+  the third run: no header, no footer.
 - **Tools:** the `google` MCP server and nothing else. See "Isolation" below, which is
   the whole point of the job's shape.
 
@@ -240,7 +241,12 @@ short quoted phrase containing a domain (a sender, a subject line) would still a
 clickable. Text in backticks is code in Slack and is never linked, so the prompt now
 says to put every domain name, web address and email address in backticks, the user's
 own accounts included, so that the only links in a post are the ones a tool returned.
-Added 2026-12-06.
+Added 2026-12-06, and **verified in Slack** on the third run (below): every address
+rendered as code and none was linked, and the only links in the post were the three
+Gmail links the tool returned. One side effect: because "my own accounts included"
+covers them, the post now names the accounts by full address where it used to write
+the bare domain. That is harmless in a private channel; a label in plain words would be
+linked again.
 
 ## Which calendars, and why the list lives in the inventory
 
@@ -460,6 +466,26 @@ order listed, and the mford.io primary, each over today and the next 3 days. **N
 calendar outside the list was read.** An ID containing `#` and `%43` worked as given.
 Events from a non-primary calendar came out with its name in brackets. Every call was
 again `mcp__google__*`, and memory was again gated off.
+
+### The third run, after the two Slack fixes, 2026-12-06 19:33
+
+One manual run after the backticks rule and `--no-wrap-response`, delivered to
+`#morning`. The same two `list_calendars` and seven `get_events` calls, Google tools
+only, memory gated off. Both fixes were checked **in Slack as posted**, not only in the
+stored response (the delivery record clears a message's text once it is sent, so the
+post itself is the only evidence):
+
+- **No wrapper.** The post opens directly with the brief's first sentence; the
+  previous run's post, directly above it, still carried the "Cronjob Response" header
+  and the "To stop or manage this job" footer. Both come from the same
+  `wrap_response` branch.
+- **No link Slack made.** Every address rendered as code, and the only links were the
+  three Gmail links the tool returned.
+
+Seen in the same post, and left alone: section 2 labels its first item "a." and never
+writes "b."; and a brief can name work details (here, why it skipped some work mail)
+in `#morning`, which is the agent using judgement in the open rather than a leak, but
+worth knowing about.
 
 Still open: **birthdays.** Google now keeps them in each account's primary calendar
 rather than in a separate Birthdays calendar, so reading `primary` should include them,
