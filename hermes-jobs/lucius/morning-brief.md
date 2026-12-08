@@ -19,15 +19,22 @@ under version control.
   without its list. The stored `prompt` was read back out of `jobs.json` and is
   byte-for-byte the block below as it stood then, **3570 bytes, sha256
   `4a4c9732d601fd21…`**. First scheduled run 2026-12-07 07:40 `-06:00`.
-  **Calendar list installed 2026-12-06, then the backticks rule the same evening; in
-  sync, exactly.** The block below (**4421 bytes, sha256 `f31cfa08e9679ee5…`**) is
-  rendered with the two inventory lists (6 personal calendars, the mford.io primary)
-  and installed with `hermes cron edit`. Read back out of `jobs.json`: the stored prompt
-  is byte-for-byte the rendered text, **4663 bytes, sha256 `ffb2b277ba7ff48f…`**, and
-  with the two lists put back to their placeholders it is byte-for-byte the block below.
-  The edits left `enabled_toolsets` at `["mcp-google", "no_mcp"]`, and all three jobs
-  resolved as in the table below. (The calendar-list version was 4202 bytes
-  `2992b8a6…`, rendered 4444 bytes `05d731e8…`.) See "Which calendars" and "Links".
+  **Calendar list installed 2026-12-06, then the backticks rule the same evening, then
+  section 2's groups on 2026-12-08; in sync, exactly.** The block below (**4620 bytes,
+  sha256 `296c096b57eff444…`**) is rendered with the two inventory lists (6 personal
+  calendars, the mford.io primary) and installed with `hermes cron edit`. Read back out
+  of `jobs.json`: the stored prompt is byte-for-byte the rendered text, **4862 bytes,
+  sha256 `d9202ba8b88b8bd2…`**, and with the two lists put back to their placeholders it
+  is byte-for-byte the block below. The edits left `enabled_toolsets` at
+  `["mcp-google", "no_mcp"]` and `wrap_response` false, and all three jobs resolved as
+  in the table below. (Earlier versions: calendar list 4202 bytes `2992b8a6…`, rendered
+  4444 bytes `05d731e8…`; backticks 4421 bytes `f31cfa08…`, rendered 4663 bytes
+  `ffb2b277…`.) See "Which calendars" and "Links".
+- **Section 2's groups, 2026-12-08.** The prompt listed the two kinds of item as "a."
+  and "b.", and Lucius copied the letters onto every item: three lines in a row began
+  "b.". Section 2 now names two groups, `Commitments` and `Unread`, each label on its
+  own line with plain bullets under it, and says never to put a letter or number in
+  front of an item.
 - **Job ID:** `a115a4a45507`, from the creation output.
 - **Schedule:** daily `40 7 * * *`, `America/Chicago`. Alfred's digest is 07:30 and
   Lucius's weather check-in is 07:35; 07:40 rather than the 07:36 first planned,
@@ -378,9 +385,9 @@ Calendars: for each account, read exactly the calendars listed here and no other
 Open with one sentence summarising the day.
 
 1. Today: events from every calendar listed above, both accounts, in time order, with time, title and location, and the calendar's name in brackets when it is not that account's primary. Flag overlaps. Say plainly if the day is clear.
-2. Needs attention, most urgent first, one line each, with the link the tool gave you for that thread:
-   a. My commitments: things I promised in my SENT mail in the last 7 days with a deadline today or tomorrow, and whether a follow-up has gone out yet. Ask both accounts' sent mail: forwarding does not copy what I send, so each account's sent mail exists only in that account.
-   b. Unread mail from the last 24 hours that needs a reply or an action: sender, subject, and what is needed. Skip newsletters, promotions and automated notices unless they carry a deadline or an alert about money or an account; a List-Unsubscribe, List-Id or Precedence header in the batched headers is a surer sign of one than the subject line.
+2. Needs attention, in two groups. Put each group's label on a line of its own, then its items as plain bullets under it, most urgent first, one line each, with the link the tool gave you for that thread. Never put a letter or a number in front of an item. An empty group gets 'Nothing today' under its label.
+   Commitments: things I promised in my SENT mail in the last 7 days with a deadline today or tomorrow, and whether a follow-up has gone out yet. Ask both accounts' sent mail: forwarding does not copy what I send, so each account's sent mail exists only in that account.
+   Unread: mail from the last 24 hours that needs a reply or an action: sender, subject, and what is needed. Skip newsletters, promotions and automated notices unless they carry a deadline or an alert about money or an account; a List-Unsubscribe, List-Id or Precedence header in the batched headers is a surer sign of one than the subject line.
 3. Resolved: threads from the last 48 hours that were answered or closed since yesterday, one line each.
 4. Next 3 days: events from the same calendars, named the same way, plus deadlines, bills or renewals mentioned in mail, with dates.
 
