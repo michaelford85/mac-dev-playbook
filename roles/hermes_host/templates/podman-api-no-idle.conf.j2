@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# Keep the Podman API service running instead of exiting after 5 s idle.
+#
+# The unit is socket-activated and `podman system service` defaults to
+# --time=5, so every docker call after a pause starts the service again inside
+# the VM. Hermes probes the backend with `docker version` under a hardcoded 5 s
+# timeout, and the first probe after a long idle can miss it: the terminal
+# tool then vanishes for the whole cron run (hermes-jobs/morning-digest.md).
+#
+# ExecStart is reset and repeated with one flag added. If a Podman upgrade in
+# the VM changes the vendor line, this copy hides the change: compare it with
+# `systemctl --user cat podman.service` after a VM upgrade.
+[Service]
+ExecStart=
+ExecStart=/usr/bin/podman $LOGGING system service --time=0

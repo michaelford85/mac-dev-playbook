@@ -38,6 +38,14 @@
   when: hermes_sandbox | bool
   tags: ['hermes', 'podman']
 
+# Its own tag so it can be applied without the rest of the Podman stage (which
+# includes the sandbox image build). Changes nothing on the host side: no
+# plist, no VM restart, no gateway restart.
+- name: Podman API service without idle exit, inside the VM.
+  ansible.builtin.import_tasks: podman_api.yml
+  when: hermes_sandbox | bool and hermes_podman_api_no_idle | bool
+  tags: ['hermes', 'podman', 'podman-api']
+
 - name: Sandbox image for tool commands.
   ansible.builtin.import_tasks: sandbox.yml
   when: hermes_sandbox | bool

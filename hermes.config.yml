@@ -415,6 +415,11 @@ hermes_podman_machine: { cpus: 2, memory_mb: 3072, disk_gb: 40 }
 # sudo. Pin it so the socket path is the same everywhere.
 hermes_podman_tmpdir: "{{ hermes_service_owner_home }}/.cache/podman-tmp"
 hermes_podman_socket_path: "{{ hermes_podman_tmpdir }}/podman/podman-machine-default-api.sock"
+# Keep the VM's Podman API service running rather than letting it exit after
+# 5 s idle (tasks/podman_api.yml). Hermes probes the backend with a hardcoded
+# 5 s `docker version`, and a cold start of the service after a long idle is
+# what made the 07:30 digest lose its terminal (hermes-jobs/morning-digest.md).
+hermes_podman_api_no_idle: true
 # Sandbox image: python:3.11-slim plus an SSH client, built inside the Podman
 # VM. The agent's ~/.ssh is mounted read-only so it can reach the read-only
 # status accounts (hermes-ro) on homelab hosts.

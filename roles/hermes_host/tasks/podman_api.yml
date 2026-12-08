@@ -1,0 +1,54 @@
+---
+# Keep the Podman API service up inside the VM: a systemd drop-in for the
+# rootless user (`core`), enabled so it also starts at VM boot (the user has
+# linger on). The VM's /etc and $HOME persist across restarts but not across a
+# `podman machine rm` + `init`, which is why this is a role task rather than a
+# one-off: every run re-checks it, and puts it back after a re-init.
+#
+# What a change does: daemon-reload and a restart of podman.service INSIDE the
+# VM. Not the VM, not the gateway. KillMode=process in the vendor unit, so
+# running containers (Alfred's sandbox) are left alone; only an API call in
+# flight at that moment would drop. Run outside the job windows.
+#
+# No-op in --check: the command module does not run there.
+
+- name: Wait for the Podman API socket before touching the VM.
+  ansible.builtin.wait_for:
+    path: "{{ hermes_podman_socket_path }}"
+    timeout: 120
+  become: true
+
+- name: Keep the Podman API service running inside the VM (no idle exit).
+  ansible.builtin.command:
+    argv:
+      - /opt/homebrew/bin/podman
+      - machine
+      - ssh
+      - --
+      # One string, parsed once by the VM user's shell. The drop-in travels as
+      # base64 so no quoting survives two shells.
+      - >-
+        set -e;
+        d="$HOME/.config/systemd/user/podman.service.d";
+        f="$d/10-hermes-no-idle.conf";
+        want="$(echo {{ lookup('ansible.builtin.template', 'podman-api-no-idle.conf.j2') | b64encode }} | base64 -d)";
+        changed=0;
+        if [ "$(cat "$f" 2>/dev/null)" != "$want" ]; then
+        mkdir -p "$d"; printf '%s\n' "$want" > "$f";
+        systemctl --user daemon-reload; changed=1; fi;
+        if ! systemctl --user is-enabled -q podman.service; then
+        systemctl --user enable podman.service; changed=1; fi;
+        if [ "$changed" = 1 ]; then systemctl --user restart podman.service;
+        elif ! systemctl --user is-active -q podman.service; then
+        systemctl --user start podman.service; changed=1; fi;
+        systemctl --user show podman.service -p ExecStart --value | grep -q -- '--time=0'
+        || { echo "drop-in not in effect"; exit 3; };
+        systemctl --user is-active -q podman.service
+        || { echo "podman.service not active"; exit 4; };
+        echo "CHANGED=$changed"
+  register: hermes_podman_api_no_idle
+  changed_when: "'CHANGED=1' in hermes_podman_api_no_idle.stdout"
+  become: true
+  become_user: "{{ hermes_service_owner }}"
+  environment:
+    TMPDIR: "{{ hermes_podman_tmpdir }}"
