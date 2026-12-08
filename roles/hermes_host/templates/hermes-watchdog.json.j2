@@ -1,0 +1,15 @@
+{#- Rendered to JSON with to_nice_json so no value needs hand-quoting. No secrets:
+    the push URL is a separate root-only file. #}
+{%- set agents = [] -%}
+{%- for name in hermes_watchdog.agents -%}
+{%-   set a = hermes_agents[name] -%}
+{%-   set env = {'DOCKER_HOST': 'unix://' ~ hermes_podman_socket_path} if (a.sandbox | default(false) | bool) else {} -%}
+{%-   set _ = agents.append({'name': name, 'user': a.user, 'home': a.home,
+                            'hermes': a.home ~ '/.local/bin/hermes', 'env': env}) -%}
+{%- endfor -%}
+{{ {'agents': agents,
+    'push_url_file': hermes_watchdog_etc ~ '/push_url',
+    'state_file': hermes_watchdog_state_dir ~ '/state.json',
+    'log_file': hermes_watchdog_log,
+    'lookback_minutes': hermes_watchdog.lookback_minutes,
+    'rerun_timeout_minutes': hermes_watchdog.rerun_timeout_minutes} | to_nice_json(indent=1) }}

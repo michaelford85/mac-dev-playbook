@@ -1,0 +1,90 @@
+---
+# Job watchdog: a root LaunchDaemon outside both agents. It reads each agent's
+# ~/.hermes/logs (never writes there), reruns a flagged cron job once a day as
+# that agent, and reports to an Uptime Kuma push monitor. The script is
+# files/hermes-watchdog.py; what it flags and why is in hermes-host.md.
+#
+# Nothing here touches an agent's gateway, config or jobs. A change to the
+# plist reloads the watchdog only.
+
+- name: The watchdog runs on the Command Line Tools' Python.
+  ansible.builtin.stat:
+    path: /usr/bin/python3
+  register: hermes_watchdog_python
+
+- name: Stop if there is no /usr/bin/python3 to run it.
+  ansible.builtin.assert:
+    that: hermes_watchdog_python.stat.exists
+    fail_msg: /usr/bin/python3 is missing; install the Command Line Tools first.
+    quiet: true
+
+- name: Watchdog directories.
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: wheel
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ hermes_watchdog_script | dirname }}", mode: "0755" }
+    - { path: "{{ hermes_watchdog_etc }}", mode: "0755" }
+    - { path: "{{ hermes_watchdog_state_dir }}", mode: "0700" }
+  become: true
+
+- name: Install the watchdog script.
+  ansible.builtin.copy:
+    src: hermes-watchdog.py
+    dest: "{{ hermes_watchdog_script }}"
+    owner: root
+    group: wheel
+    mode: "0755"
+    validate: /usr/bin/python3 -I -c "import ast, sys; ast.parse(open(sys.argv[1]).read())" %s
+  become: true
+
+- name: Watchdog configuration (agents, paths; no secrets).
+  ansible.builtin.template:
+    src: hermes-watchdog.json.j2
+    dest: "{{ hermes_watchdog_etc }}/config.json"
+    owner: root
+    group: wheel
+    mode: "0644"
+  become: true
+
+# Only this agent's vault is readable in this run, which is why the watchdog is
+# deployed with hermes_watchdog.deploy_with and nobody else.
+- name: Place the Kuma push URL from 1Password, root-only.
+  ansible.builtin.copy:
+    content: >-
+      {{ lookup('community.general.onepassword', hermes_op_item,
+      field=hermes_watchdog.op_field, vault=hermes_op_vault) | trim }}
+    dest: "{{ hermes_watchdog_etc }}/push_url"
+    owner: root
+    group: wheel
+    mode: "0600"
+  become: true
+  no_log: true
+
+- name: Rotate the watchdog's logs with newsyslog.
+  ansible.builtin.template:
+    src: hermes-watchdog.newsyslog.conf.j2
+    dest: /etc/newsyslog.d/hermes-watchdog.conf
+    owner: root
+    group: wheel
+    mode: "0644"
+  become: true
+
+- name: Install the watchdog LaunchDaemon.
+  ansible.builtin.template:
+    src: com.titanmanor.hermes-watchdog.plist.j2
+    dest: /Library/LaunchDaemons/com.titanmanor.hermes-watchdog.plist
+    owner: root
+    group: wheel
+    mode: "0644"
+  become: true
+  notify: Restart hermes watchdog
+
+- name: Start the watchdog.
+  community.general.launchd:
+    name: com.titanmanor.hermes-watchdog
+    state: started
+  become: true

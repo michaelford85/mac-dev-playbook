@@ -67,6 +67,15 @@
   ansible.builtin.import_tasks: knowledge.yml
   tags: ['hermes', 'agent', 'knowledge']
 
+# Host-level, outside every agent, but deployed only in the run of the agent
+# whose vault holds its push URL (hermes_watchdog.deploy_with).
+- name: Job watchdog for every agent's cron runs.
+  ansible.builtin.import_tasks: watchdog.yml
+  when:
+    - hermes_watchdog.enabled | bool
+    - hermes_agent == hermes_watchdog.deploy_with
+  tags: ['hermes', 'watchdog']
+
 - name: SSH identity for read-only homelab access.
   ansible.builtin.import_tasks: ssh.yml
   when: hermes_ssh_hosts | length > 0

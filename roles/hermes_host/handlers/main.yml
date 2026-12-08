@@ -33,3 +33,9 @@
     state: reloaded
   become: true
   notify: Restart hermes gateway
+
+- name: Restart hermes watchdog
+  community.general.launchd:
+    name: com.titanmanor.hermes-watchdog
+    state: reloaded
+  become: true

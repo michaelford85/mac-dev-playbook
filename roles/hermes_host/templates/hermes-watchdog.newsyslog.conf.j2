@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+# Rotate the job watchdog's logs at 1 MB, keep 7 (launchd's crash log: 3), bzip2.
+# logfilename  [owner:group]  mode  count  size(KB)  when  flags
+{{ hermes_watchdog_log }}	root:wheel	600	7	1024	*	J
+{{ hermes_watchdog_log | regex_replace('\.log$', '') }}.launchd.log	root:wheel	600	3	256	*	J

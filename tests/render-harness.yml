@@ -84,6 +84,13 @@
         - com.titanmanor.gpu-wired-limit.plist.j2
         - Containerfile.j2
         - skills/homelab/titan-manor-homelab/SKILL.md
+        # Host-level, rendered with every agent's run of the harness: the
+        # watchdog only deploys with hermes_watchdog.deploy_with, but its
+        # config lists every agent, so the render is the same either way.
+        - podman-api-no-idle.conf.j2
+        - hermes-watchdog.json.j2
+        - hermes-watchdog.newsyslog.conf.j2
+        - com.titanmanor.hermes-watchdog.plist.j2
 
     - name: Record the SOUL block, which is a var and not a template.
       ansible.builtin.copy:

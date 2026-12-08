@@ -462,3 +462,25 @@ hermes_extra_secrets:
     {{ lookup('community.general.onepassword', hermes_op_item,
     field='google_oauth_client_secret', vault=hermes_op_vault)
     if 'google_oauth_client_secret' in hermes_extra_secret_fields else '' }}
+
+# --- Job watchdog (host-level: root, outside both agents) ---
+# A root LaunchDaemon that reads every agent's agent.log/errors.log after their
+# cron runs, reruns a job ONCE a day when its run hit a terminal-check timeout,
+# a circuit breaker, a classifier BLOCKED or a guardrail halt, and reports to an
+# Uptime Kuma push monitor. See "Job watchdog" in hermes-host.md.
+#
+# deploy_with: the push URL lives in that agent's vault, so only his run
+# deploys the watchdog; another agent's run leaves it alone. agents: whose logs
+# it reads and whose jobs it may rerun -- keys of hermes_agents.
+hermes_watchdog:
+  enabled: true
+  deploy_with: alfred
+  op_field: kuma_watchdog_push_url
+  agents: [alfred, lucius]
+  interval_seconds: 300
+  lookback_minutes: 90
+  rerun_timeout_minutes: 30
+hermes_watchdog_script: /usr/local/libexec/hermes-watchdog.py
+hermes_watchdog_etc: /usr/local/etc/hermes-watchdog
+hermes_watchdog_state_dir: /var/db/hermes-watchdog
+hermes_watchdog_log: /var/log/hermes-watchdog.log
