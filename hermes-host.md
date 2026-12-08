@@ -1521,7 +1521,9 @@ learns reaches his.
 These live outside the repo:
 
 - **1Password vault `Hermes`**, containing one item, `Hermes Agent`, with the fields
-  `slack_bot_token`, `slack_app_token`, `slack_allowed_users` and `anthropic_api_key`.
+  `slack_bot_token`, `slack_app_token`, `slack_allowed_users` and `anthropic_api_key`,
+  plus `kuma_watchdog_push_url`: the push URL of the Uptime Kuma push monitor the job
+  watchdog reports to (heartbeat interval about 15 minutes).
   Nothing in it is shared with the `homelab` vaults: the agent gets its own Slack app
   and its own Anthropic key, so either can be revoked on its own.
 - **A 1Password service account** with **read-only access to the `Hermes` vault only**.
