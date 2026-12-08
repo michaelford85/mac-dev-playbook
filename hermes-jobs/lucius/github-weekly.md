@@ -21,15 +21,24 @@ under version control.
   ever reached him.
 - **Job ID:** `0773152019d2`, from the creation output and confirmed in
   `hermes cron list`.
-- **`enabled_toolsets` is null today**, so the job inherits his `cron` platform row: the
-  deny list and the `github` MCP server apply to it exactly as they do to a chat turn.
-  **It has to stop being null** when the Google server is deployed, or a per-job-null job
-  keeps inheriting a row while the isolation design assumes an explicit list. The value
-  to set, **not yet applied**, is `["mcp-github", "web", "no_mcp"]`, which resolves to
-  `["mcp-github", "web"]`. The `no_mcp` sentinel is the part that matters: without it a
-  list naming no MCP server gets every enabled server unioned in, so this job would pick
-  up the Google one. The deny list still applies on top either way, and it is the only
-  one of the two a job cannot outrank.
+- **`enabled_toolsets`: `["mcp-github", "web", "no_mcp"]`, applied 2026-12-08**, which
+  Hermes's own resolver turns into `['mcp-github', 'web']`. Until then it was null and
+  the job inherited his `cron` platform row, and it stayed null through its first
+  unattended run on Monday 2026-12-07 at 08:00, which succeeded, so the change could be
+  judged against a known-good run. Set through the gateway API (the ticket route that
+  [`morning-brief.md`](morning-brief.md) describes), then read back from `jobs.json` and
+  all three of his jobs re-resolved: `morning-check` → `['web']`, this job →
+  `['mcp-github', 'web']`, `morning-brief` → `['mcp-google']`. The `no_mcp` sentinel is
+  the part that matters: without it a list naming no MCP server gets every enabled
+  server unioned in, so this job would pick up the Google one. The deny list still
+  applies on top either way, and it is the only one of the two a job cannot outrank.
+  What the job gave up from the row is `clarify`, `memory`, `session_search`, `skills`
+  and `todo`, none of which the prompt uses.
+- **Delivered raw, `wrap_response: false`**, set the same day with
+  `hermes cron edit 0773152019d2 --no-wrap-response`, like both `#morning` jobs: the
+  default footer tells the reader to message Lucius to stop or manage the job, which
+  he cannot do. The prompt read back unchanged (2975 bytes, `e058dc1ea4bd34e5`), and
+  `edit` kept the toolset list.
 - **Schedule:** Mondays `0 8 * * 1`, `America/Chicago`. Twenty-five minutes after
   Alfred's digest and Lucius's own morning check, so three model-using turns never
   land in the same minute on one Mac.
