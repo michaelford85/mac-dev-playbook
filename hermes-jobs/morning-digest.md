@@ -132,3 +132,69 @@ the group unallocated. For that filesystem the useful human action is usually to
 extend the logical volume rather than to delete files. Adding a line to that effect
 would stop the digest suggesting cleanup when there is unallocated space available;
 it is left out for now because it is a local fact that will age.
+
+## When the terminal check times out (2026-12-04, 2026-12-07)
+
+**What happened.** On 2026-12-04 and 2026-12-07 the 07:30 run posted "Digest broken: the
+`terminal` tool isn't available in this cron run". The log shows why, about six seconds
+into each run, before the model saw anything:
+
+```
+ERROR tools.terminal_tool: Terminal requirements check failed: Command '['/opt/homebrew/bin/docker', 'version']' timed out after 5 seconds
+WARNING tools.registry: check_fn check_terminal_requirements returned False; previously available core tool(s) terminal dropped ...; dependent tools will be unavailable this turn
+```
+
+The scheduler still logged `completed successfully`, delivered the post, and stored
+`last_status: ok`. **A job's own status cannot tell a broken run from a good one;** only
+the log can.
+
+**Where the 5 seconds lives** (installed v0.23.4, read 2026-12-08): two literals, no
+config key and no environment variable.
+
+- `tools/terminal_tool_backends.py` `_check_requirements`, the check that decides whether
+  the `terminal` and `file` tools exist for a turn:
+  `subprocess.run([executable, "version"], ..., timeout=5)`.
+- `tools/environments/docker.py` `_ensure_docker_available`, run when a sandbox is created:
+  `run_capture([docker_exe, "version"], timeout=5)`.
+
+Both are unchanged in v0.23.6 (where they moved to `terminal_backends/`) and in v1.0.0;
+the v0.23.5 and v0.23.6 release notes say nothing about either. The only nearby knob is
+`HERMES_DOCKER_BINARY`, which picks the binary, not the timeout.
+
+**Caching, and why a failure is not retried within a run.** `tools/registry.py` caches each
+check per gateway process for 30 s. A failure within 60 s of that check's last success is
+treated as a flake and the tool stays; a failure with no recent success is honoured, and
+the tool list for the turn is built without it. A cron run is one turn, so a failed first
+check means the whole run has no terminal. At 07:30 the last success is usually the
+previous morning's, so the grace window never applies. All three windows are module
+constants, not settings.
+
+**The first probe of a turn is the one that fails.** The `file` tools run the same
+`docker version` check. Every timeout since HandBrake started (07:30 on 12-04 and 12-07,
+07:45 on 12-07, and three chat turns on 12-04 and 12-05) was the first probe after an idle
+spell, and a second probe moments later passed. The digest names only `terminal`, so
+its first probe is the terminal one. Release-watch's 12-07 run lost its `file` tools to
+the first probe, and the terminal probe that came next passed: it did not recover
+partway through.
+
+**Measured 2026-12-08, 09:40–09:55**, as `hermes` with the gateway's `DOCKER_HOST`, `PATH`
+and `HOME`, while HandBrake ran at ~650–690% CPU (load 14–21):
+
+| call | time |
+|---|---|
+| first after ~2 h idle | 2.73 s |
+| 5 back-to-back | 0.79–1.25 s |
+| 5 at 10 s gaps | 1.38–2.78 s |
+| 3 at 60 s gaps | 1.52–2.22 s |
+| 2 at 5 min gaps | 1.50–1.52 s |
+
+None of the 16 calls passed 5 s, so the failure was not reproduced in daytime. The Podman
+VM explains the gap between back-to-back calls and spaced ones. Its API service is
+socket-activated (`podman system service`, no `--time`), so it exits after 5 s idle, and
+the next call starts it again inside the VM. The VM itself was idle (load 0.00, no swap).
+What makes the first call at 07:30 slower still is **not proven**. The likeliest cause
+(an inference) is the long overnight idle: the morning probe is the first call in about
+a day, against 2 h for the slowest call measured here.
+
+**Priorities did not fix it.** `krunkit` was at -20 and `gvproxy` at -10 on 12-07, the
+second failure. `docker` and the gateway run at 0 against HandBrake's 20.
