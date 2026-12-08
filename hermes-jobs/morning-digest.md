@@ -42,7 +42,14 @@ commit.
 - **Job ID:** `c9f482d726cc`, read from the live `cron/jobs.json`.
 - **Schedule:** `30 7 * * *`, `America/Chicago`
 - **Delivery:** the home channel (`hermes_slack_home_channel` in `hermes.config.yml`)
-- **Toolsets:** `terminal` only
+- **Toolsets:** `enabled_toolsets: ["terminal", "no_mcp"]`, which resolves to
+  `['terminal']`. The `no_mcp` sentinel went on 2026-12-08, set through the gateway
+  ticket route that `lucius/morning-brief.md` describes and read back from `jobs.json`.
+  It changed nothing today, because Alfred has no MCP servers, and it is there for the
+  day he gets one: a per-job list that names no server gets every enabled server
+  unioned in. Resolved with `_resolve_cron_enabled_toolsets` before (`["terminal"]` →
+  `['terminal']`) and after; prompt unchanged (5376 bytes, `17b504b4ce0c1e22`), and
+  `config.yaml` and the gateway PID (72615) unchanged too.
 - **Commands available:** 16 of the 17 in the `hermes-ro` allow-list, which is created by
   `setup-hermes-ro.sh` in the private `titan-manor-ops` repository, not here. All
   sixteen were confirmed against live `help` on 2026-11-28, as sets rather than by
