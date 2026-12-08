@@ -1070,6 +1070,90 @@ each job's prompt is tracked here as well, and the two copies should change toge
 project — in Hermes's memory rather than in any file, so a rebuilt host re-baselines
 on its first run.
 
+### When a scheduled run goes wrong
+
+**A job's own status cannot be trusted.** On 2026-12-04 and 2026-12-07 the digest lost
+its `terminal` tool before the model saw anything, and posted "Digest broken". Hermes
+still logged `Job 'morning-digest' completed successfully` and stored `last_status: ok`.
+A run is "successful" when the model returned text, whatever the text says, so neither
+`hermes cron list` nor the job's last status can tell a broken run from a good one. Only
+the agent's log shows it. The diagnosis is in
+[`hermes-jobs/morning-digest.md`](hermes-jobs/morning-digest.md#when-the-terminal-check-times-out-2026-12-04-2026-12-07).
+Two pieces came out of it: one removes the cause, the other catches any run that still
+goes wrong.
+
+**The warm-up: the Podman API service never idles out.** Hermes decides whether a run
+gets its `terminal` and `file` tools with a `docker version` probe under a hardcoded 5 s
+timeout, and no setting changes it. Inside the VM the API service is socket-activated
+and, by default, exits after 5 s idle, so every probe after a pause starts it again.
+The first one after a long idle missed the 5 s. `tasks/podman_api.yml` puts a systemd
+drop-in in the rootless `core` user's
+`~/.config/systemd/user/podman.service.d/10-hermes-no-idle.conf`. It runs the service
+with `--time=0` and enables it, so it starts at VM boot and stays up. Every run re-checks
+it, which also puts it back after a `podman machine rm` and `init`. A change restarts
+`podman.service` **inside the VM only**: no VM restart, no gateway restart, and the
+vendor unit's `KillMode=process` leaves the sandbox container running. Tag:
+`podman-api`. The drop-in repeats the vendor `ExecStart` with one flag added, so after
+a Podman upgrade in the VM, compare it with `systemctl --user cat podman.service`.
+
+**The watchdog: rerun once, then tell Kuma.** `files/hermes-watchdog.py` runs as root
+from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
+
+- **What it reads:** each agent's `~/.hermes/logs/agent.log` and its rotations, plus
+  `errors.log`. Never `gateway.log`, which carries none of these lines. It never writes
+  to an agent's files. It rebuilds each cron run from `Running job '<name>' (ID: <id>)`
+  to `completed successfully` or `failed`. Lines tagged with a session belong to the
+  run that the session's `platform=cron` turn line binds. Untagged lines belong to every
+  run open at the time; the terminal check is one, because it runs before the turn
+  starts.
+- **What it flags:** `Terminal requirements check failed`, or the terminal or file
+  check not answering or returning False; an MCP server's circuit breaker
+  (`rejected the last N calls`); a classifier `BLOCKED:` on a tool call; a turn that
+  ended on `guardrail_halt`; and a run that Hermes itself logged as `failed`. A chat
+  turn's lines are never pinned on a cron run.
+- **What it does about it:** reruns the job **once per job per day**, as its agent:
+  `sudo -iu <user> hermes cron run <id>`. That command is synchronous, so the watchdog
+  then reads the log again for that rerun. For a sandboxed agent it passes the
+  gateway's `DOCKER_HOST` through `env`: Alfred's login shell has none, and without it
+  the rerun would fail its terminal check every time, whatever the VM was doing. It
+  does not rerun a job that is paused, disabled or gone.
+- **Where it reports:** an Uptime Kuma push monitor. The URL comes from 1Password
+  (vault `Hermes`, item `Hermes Agent`, field `kuma_watchdog_push_url`) and sits in
+  `/usr/local/etc/hermes-watchdog/push_url`, mode 0600, root. Every pass pushes `up`
+  with a summary ("ok: 2 clean", "fixed by retry: alfred/morning-digest", "no runs since
+  last pass"). When a retry also fails, or a job fails again after its one retry that
+  day, the failure stays open: every pass pushes `down` with the job and the reason
+  until that job next runs clean, on schedule or by hand.
+- **Why every 5 minutes rather than fixed times after each window:** it needs no
+  schedule of its own, so a new or moved job is covered without editing it. A failed
+  digest is rerun within about five minutes of finishing. A pass costs a second of log parsing. And the
+  pass is also a heartbeat: set the Kuma monitor's heartbeat interval to about 15
+  minutes, and a dead watchdog or a dead mini shows as down too. A rerun blocks its
+  pass, and launchd does not start a second instance while one runs.
+- **State:** `/var/db/hermes-watchdog/state.json`, root, 0600. It holds the last pass
+  time, the runs already judged (kept 3 days), today's retries, and the open failures.
+  The retry is recorded **before** the rerun starts, so a crash mid-rerun cannot lead
+  to a second one.
+- **Its own log:** `/var/log/hermes-watchdog.log`, 0600 root (read it with `sudo`),
+  rotated by newsyslog at 1 MB with 7 kept. launchd's crash output goes to
+  `hermes-watchdog.launchd.log` beside it.
+- **Deployed with Alfred** (`hermes_watchdog.deploy_with`), because his vault holds the
+  push URL and each run can read only its own agent's vault. A Lucius run leaves it
+  alone. Its config lists both agents either way.
+
+Tested before deploying with `--dry-run` (no rerun, no push, state not saved) against
+the real logs since 2026-11-27. It flagged exactly the runs this file and the job notes
+already describe:
+
+- both digest timeouts (12-04, 12-07)
+- release-watch's timeout on 12-07
+- release-watch's two classifier `BLOCKED` runs (11-28, 11-30)
+- github-weekly's circuit-breaker trip and guardrail halt on 12-01
+
+All 33 other runs came out clean. `--logs-root`, `--since` and
+`--simulate-rerun ok|fail` let a test feed it a copy of a log with a planted line and
+push a real `down` without touching a job.
+
 ---
 
 ## Security Model
@@ -1158,6 +1242,9 @@ mode, so every later task that runs as that user fails.
 - **A `command` that may delete something must not be `failed_when: false`.** Turning a
   failure into empty output turns "I could not find out" into "there is nothing there",
   which is the condition for deleting. Gate the destructive step on `rc == 0`.
+- **Don't judge a scheduled job by its status.** Hermes reports a run as successful
+  when the model returned text, including a run that lost its tools and said so. Watch
+  the log for the failure itself; the job watchdog does that, and reruns the job once.
 - **Check mode cannot judge a `command`-driven stage.** The module is skipped but still
   registers an empty `stdout`, so conditions that read it flip, and `skipping` on a task
   tells you nothing about whether its `when` matched. Where a dry run cannot answer,
@@ -1563,6 +1650,15 @@ always reports the Docker daemon as not running. Check the sandbox directly inst
 ```bash
 sudo -u hermes -H env DOCKER_HOST=unix:///Users/hermes/.cache/podman-tmp/podman/podman-machine-default-api.sock \
   /opt/homebrew/bin/docker version | grep -A2 '^Server'
+```
+
+The warm-up and the watchdog:
+
+```bash
+sudo -u hermes env -i HOME=/Users/hermes TMPDIR=/Users/hermes/.cache/podman-tmp/ PATH=/opt/homebrew/bin:/usr/bin:/bin \
+  podman machine ssh -- 'systemctl --user is-active podman.service; systemctl --user show podman.service -p ExecStart --value'
+sudo launchctl print system/com.titanmanor.hermes-watchdog | grep -E 'state =|last exit|run interval'
+sudo tail -20 /var/log/hermes-watchdog.log
 ```
 
 End to end: ask Alfred to run `uname -a`. The answer should be Linux on `aarch64` (the
