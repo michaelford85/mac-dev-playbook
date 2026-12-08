@@ -1,7 +1,7 @@
 ---
 name: titan-manor-homelab
 description: Operating facts for the Titan Manor homelab (infra01, Uptime Kuma monitors, Docker containers, backups, schedules). Load before answering any question about homelab health, outages, monitors, containers or disk, and before interpreting hermes-ro command output.
-version: 1.3.0
+version: 1.4.0
 metadata:
   hermes:
     tags: [homelab, infra01, uptime-kuma]
@@ -26,6 +26,7 @@ metadata:
 
 ## Known-normal
 - `portainer` runs without a compose project declaring it.
+- `code-server` runs on infra01 natively, as a host service on port 60653, not in Docker. It never appears in `containers`, `image-drift` or any compose project, and its old Docker project was archived on 2026-12-02. None of your commands can see it, so never report it as missing, down or "not on infra01".
 - Containers that show "Up" with no health status are fine.
 - Both Pi-holes wipe their query history on every daily update (intentional), so their dashboards and query counts only cover the time since that morning's run.
 - Monitor naming: "Pihole DNS" and "Pihole HTTP" watch the BACKUP Pi-hole (Pi Zero 2 W); "Pihole2 ..." monitors watch the PRIMARY Pi-hole on infra01. The backup is occasionally unreachable on Wi-Fi; when it is, say it's the backup and that primary DNS is unaffected (check the Pihole2 monitors).
