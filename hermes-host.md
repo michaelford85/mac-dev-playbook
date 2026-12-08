@@ -658,6 +658,19 @@ curl -sD- -o/dev/null -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
 
 As of 2026-12-02 both apps grant the same 16, which is the baseline to compare against.
 
+**Installed versions, checked 2026-12-08:** Alfred runs Hermes **v0.23.4** (`8fc0374`,
+committed 2026-11-23) and Lucius **v0.23.5** (`a428f53`, 2026-11-27), from
+`git describe --tags` in each agent's `~/.hermes/hermes-agent`. They differ because the
+role installs Hermes once, from the install script, guarded by `creates:`, and never
+upgrades it: each agent kept whatever was current the day his account was built. Where
+this file says it read "the installed source", it was Lucius's v0.23.5 unless it names
+Alfred. Upstream has moved on — `release-watch` reports v0.23.6, and v1.0.0 was tagged
+on 2026-12-08 — and **the upgrade is its own task, not yet done.** For each agent:
+record `git describe` before and after, run the `tools list` and Slack-scope checks
+above, re-resolve every job's `enabled_toolsets` with `_resolve_cron_enabled_toolsets`,
+and re-check the two hardcoded 5-second `docker version` probes described in the
+`morning-digest` notes, which neither v0.23.6 nor v1.0.0 changes.
+
 ### A third layer: a job's own toolsets, and the sentinel that makes them work
 
 The allow-list rows above are the two platforms. A **cron job** has a third list of its
