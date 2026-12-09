@@ -206,9 +206,11 @@ a day, against 2 h for the slowest call measured here.
 **Priorities did not fix it.** `krunkit` was at -20 and `gvproxy` at -10 on 12-07, the
 second failure. `docker` and the gateway run at 0 against HandBrake's 20.
 
-**Built 2026-12-08, not yet deployed** (see "When a scheduled run goes wrong" in
+**Deployed 2026-12-09** (see "When a scheduled run goes wrong" in
 [`hermes-host.md`](../hermes-host.md#when-a-scheduled-run-goes-wrong)). First, the VM's
-Podman API service is to run with `--time=0`, so no probe has to wait for it to start.
+Podman API service now runs with `--time=0`, so no probe has to wait for it to start.
+After 11 minutes with no Docker call, the first `docker version` took 0.69 s, compared
+with 2.73 s on 2026-12-08. The first morning run after a night idle is still the real test.
 Second, the job watchdog reads the log every 5 minutes, reruns a run that lost its
 terminal once that day, and reports to Uptime Kuma if the retry fails too. It is the
 log, not `last_status`, that tells the watchdog a run went wrong.

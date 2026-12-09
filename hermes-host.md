@@ -836,6 +836,15 @@ stayed `b58911c5…`, both jobs are present by identity, and Lucius did not move
 71900. The preferences block task reported **ok** rather than changed, which is the
 first evidence that it is idempotent across runs.
 
+**v1.4.0 deployed 2026-12-09**, in the same Alfred run as the warm-up and the
+watchdog (`--tags agent,podman-api,watchdog`, `ok=36 changed=11`). It adds one
+known-normal bullet: `code-server` runs on infra01 natively, on port 60653, not in
+Docker, so none of his commands can see it and he must never report it missing. The
+deployed copy hashes to `9b2b32a57e1a5733`, `titan-manor-homelab` is still locked, and
+the gateway restarted as designed, **72615 → 12089**. `config.yaml` (`c3d0b655…`) and
+`.env` (`23c4431b…`) did not change, both jobs are present, and Lucius stayed on 88976
+with `config.yaml` `d73cd142…`.
+
 ### Why v1.3.0 exists: a labelled inference that was still wrong
 
 Asked when infra01 last rebooted, Alfred answered "Thursday, July 23, 2026, around
@@ -1096,6 +1105,14 @@ vendor unit's `KillMode=process` leaves the sandbox container running. Tag:
 `podman-api`. The drop-in repeats the vendor `ExecStart` with one flag added, so after
 a Podman upgrade in the VM, compare it with `systemctl --user cat podman.service`.
 
+The task sends its script to the VM as one string, so it sets
+`expand_argument_vars: false`. Without that, Ansible's `command` module expands `$HOME`
+on the Mac before the string leaves: the first deploy wrote the drop-in to the Mac's
+`/Users/hermes/.config/systemd/…`, which the VM also sees through its `/Users` share. The
+task's own closing check (is `--time=0` in the running `ExecStart`?) caught it and
+stopped the run before anything else changed. Any future task that ships shell to the VM
+this way needs the same setting.
+
 **The watchdog: rerun once, then tell Kuma.** `files/hermes-watchdog.py` runs as root
 from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
 
@@ -1153,6 +1170,33 @@ already describe:
 All 33 other runs came out clean. `--logs-root`, `--since` and
 `--simulate-rerun ok|fail` let a test feed it a copy of a log with a planted line and
 push a real `down` without touching a job.
+
+**Deployed 2026-12-09**, with Alfred, `--tags agent,podman-api,watchdog`,
+`ok=36 changed=11` (the second attempt; the first stopped at the warm-up, see above).
+What was checked afterwards:
+
+- **Warm-up.** The drop-in is in the VM's `DropInPaths`, `ExecStart` carries
+  `--time=0`, and `podman.service` is enabled and active. The same process (started
+  11:45:14, `NRestarts=0`) was still serving after 11 minutes without a Docker call;
+  under the old default it would have exited 5 s after each call. Three
+  `docker version` calls as `hermes` with the gateway's `DOCKER_HOST` then took
+  0.69 s, 1.02 s and 0.74 s, with the x265 encode still running. On 2026-12-08 the first
+  call after a long idle took 2.73 s. The real test is the first job of a morning, after
+  a night without a probe.
+- **Watchdog.** Files and modes as listed above. The first pass (11:46, started by the
+  deploy) pushed `up` "ok: no runs since last pass", and Kuma answered `{"ok":true}`.
+  launchd then ran it on its own every 300 s (11:51, 11:56: `runs = 2`, exit 0).
+  launchd created `hermes-watchdog.launchd.log` as 0644, not 0600. It is empty unless
+  the script crashes before it can log, and newsyslog sets 600 when it rotates.
+- **Simulated failure.** As root, against a scratch log under `/tmp/wdtest` with one
+  planted run, `watchdog-test`, carrying a `Terminal requirements check failed` line,
+  a scratch `--state`, and `--simulate-rerun fail`. It pushed `down` "alfred/watchdog-test:
+  terminal (simulated by hand, watchdog test); retry: terminal (simulated)", which Kuma
+  showed at 11:48:32. A second pass on the same state logged "already retried today; not
+  rerun again". The next scheduled pass, with the real state, put the monitor back to
+  up at 11:51:11. These test lines are left in `/var/log/hermes-watchdog.log` as the
+  record. A Kuma monitor created before the first push also shows its own "No
+  heartbeat in the time window" down; that one is not the watchdog.
 
 ---
 
