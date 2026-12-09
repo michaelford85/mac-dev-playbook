@@ -60,6 +60,11 @@ hermes_memory_provider: "{{ _hermes_a.memory_provider | default('') }}"
 hermes_memory_plugin_settings_key: "{{ _hermes_a.memory_plugin_settings_key | default('') }}"
 hermes_memory_store_settings: "{{ _hermes_a.memory_store_settings | default({}) }}"
 
+# Prefix each incoming chat message with its send time ("[Wed 2026-12-09
+# 14:22:05 CST]"). Off unless an agent asks: Hermes's system prompt carries the
+# date only, so without this an agent has no time of day at all.
+hermes_gateway_message_timestamps: "{{ _hermes_a.gateway_message_timestamps | default(false) }}"
+
 hermes_soul_marker: "{{ _hermes_a.soul_marker }}"
 hermes_soul_block: "{{ _hermes_a.soul_block }}"
 

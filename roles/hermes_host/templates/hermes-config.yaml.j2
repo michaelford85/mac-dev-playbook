@@ -121,6 +121,14 @@ mcp_servers:
 {% endfor %}
 
 {% endif %}
+{% if hermes_gateway_message_timestamps | bool %}
+# Each incoming message reaches the model with its send time in front of it,
+# in the host's time zone. Persisted transcripts stay clean either way.
+gateway:
+  message_timestamps:
+    enabled: true
+
+{% endif %}
 platforms:
   slack:
     enabled: true
