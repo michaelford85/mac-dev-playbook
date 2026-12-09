@@ -1296,6 +1296,17 @@ mode, so every later task that runs as that user fails.
   registers an empty `stdout`, so conditions that read it flip, and `skipping` on a task
   tells you nothing about whether its `when` matched. Where a dry run cannot answer,
   compare the rendered artefact against the live one instead.
+- **A job that reads mail never gets the `memory` toolset.** In Hermes v0.23.5 a cron
+  run is refused Holographic writes by contract, but the built-in `memory` tool
+  (add/replace/remove on `MEMORY.md` and `USER.md`) has no cron check at all: the only
+  thing stopping a scheduled run from writing memory is that its `enabled_toolsets`
+  leaves `memory` out. Memory is in every session's system prompt, including chat turns
+  that have `web` and GitHub, so a mail-reading job with that toolset would give mail
+  text a way into every later conversation. The morning brief reads its dismissal notes
+  from the `MEMORY.md` snapshot it already gets and has no memory tool, by design
+  ([`hermes-jobs/lucius/morning-brief.md`](hermes-jobs/lucius/morning-brief.md)). Keep
+  it that way, and check any new mail- or calendar-reading job's resolved toolsets for
+  `memory` (and `skills`, `todo`) before it is resumed.
 
 ---
 
