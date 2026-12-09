@@ -20,6 +20,11 @@
 
 - name: Keep the Podman API service running inside the VM (no idle exit).
   ansible.builtin.command:
+    # Off, or the command module expands $HOME on the Mac before the string
+    # reaches the VM: $HOME becomes /Users/<owner>, which the VM also sees (the
+    # /Users share), so the drop-in lands on the Mac and the check below fails
+    # (2026-12-09). Every $ here is for the VM user's shell.
+    expand_argument_vars: false
     argv:
       - /opt/homebrew/bin/podman
       - machine
