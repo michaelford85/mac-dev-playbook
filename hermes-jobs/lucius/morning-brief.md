@@ -35,10 +35,16 @@ under version control.
   "b.". Section 2 now names two groups, `Commitments` and `Unread`, each label on its
   own line with plain bullets under it, and says never to put a letter or number in
   front of an item.
-- **Dismissals: drafted 2026-12-09, not yet installed.** The block below now has a
-  "Dismissed items" paragraph and an explicit `Checked:` line with a skipped count
-  (5430 bytes, sha256 `c4863114d7efd1d6…`); the live job still runs the 4620-byte
-  version above. The notes are written by Lucius's Slack turns (SOUL block,
+- **Dismissals: installed 2026-12-09 14:10, in sync, exactly.** The block below now
+  has a "Dismissed items" paragraph and an explicit `Checked:` line with a skipped count
+  (**5429 bytes, sha256 `88aa5fa7907ca6bf…`**). Rendered with the same two calendar lists
+  and installed with `hermes cron edit --prompt`; read back out of `jobs.json`, the
+  stored prompt is byte-for-byte the rendered text, **5671 bytes, sha256
+  `32483df84e6850f6…`**, and with the lists put back to their placeholders it is
+  byte-for-byte the block below. `enabled_toolsets` stayed `["mcp-google", "no_mcp"]`,
+  `wrap_response` false, and all three jobs resolved as before (this one to
+  `['mcp-google']`). The previous version was 4620 bytes `296c096b…`, rendered 4862
+  bytes `d9202ba8…`. The notes are written by Lucius's Slack turns (SOUL block,
   `hermes.config.yml`) into his built-in `MEMORY.md`, which every run, this one
   included, gets as a frozen snapshot in its system prompt. That needs no memory tool
   here, so the job's tools stay `mcp-google` only.
