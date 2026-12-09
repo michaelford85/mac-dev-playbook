@@ -44,7 +44,11 @@ under version control.
   byte-for-byte the block below. `enabled_toolsets` stayed `["mcp-google", "no_mcp"]`,
   `wrap_response` false, and all three jobs resolved as before (this one to
   `['mcp-google']`). The previous version was 4620 bytes `296c096b…`, rendered 4862
-  bytes `d9202ba8…`. The notes are written by Lucius's Slack turns (SOUL block,
+  bytes `d9202ba8…`.
+  **Item-level version installed 2026-12-09 14:49, in sync, exactly:** tracked block
+  **5946 bytes, sha256 `99426fcec9656d6f…`**, stored and rendered **6188 bytes, sha256
+  `2a82ebd859b750bc…`**, both read-back checks true, toolsets and `wrap_response`
+  unchanged, all three jobs resolved as before. The notes are written by Lucius's Slack turns (SOUL block,
   `hermes.config.yml`) into his built-in `MEMORY.md`, which every run, this one
   included, gets as a frozen snapshot in its system prompt. That needs no memory tool
   here, so the job's tools stay `mcp-google` only.
