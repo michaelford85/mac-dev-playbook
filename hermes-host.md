@@ -1140,7 +1140,10 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
   with a summary ("ok: 2 clean", "fixed by retry: alfred/morning-digest", "no runs since
   last pass"). When a retry also fails, or a job fails again after its one retry that
   day, the failure stays open: every pass pushes `down` with the job and the reason
-  until that job next runs clean, on schedule or by hand.
+  until that job next runs clean, on schedule or by hand, or until the day ends. The
+  first pass of the next day closes it (logged "closed at day rollover") and pushes
+  `up`, so a weekly job cannot hold the monitor down for a week; Kuma has alerted on
+  the `down` by then. Added and deployed 2026-12-09 (`--tags watchdog`, Alfred).
 - **Why every 5 minutes rather than fixed times after each window:** it needs no
   schedule of its own, so a new or moved job is covered without editing it. A failed
   digest is rerun within about five minutes of finishing. A pass costs a second of log parsing. And the
