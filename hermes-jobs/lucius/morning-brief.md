@@ -369,7 +369,9 @@ and turns the mford.io inbox into a check on the forward itself.
   `cron_writes: false` closes the one exception that contract leaves open, and
   `auto_extract` and `mirror_memory_writes` are both off by default and unset. Four
   independent reasons. Recall still *reads* in a cron run, so facts already in memory
-  can reach a `#morning` post; nothing from the mail goes the other way.
+  can reach a `#morning` post; nothing from the mail goes the other way. Since
+  2026-12-09 the brief also reads the `MEMORY.md` snapshot on purpose, for dismissal
+  notes; that is still a read (see "Dismissals" above).
 - **The isolation bounds a run, not the channel.** The brief is posted to `#morning`,
   Lucius holds `channels:history` app-wide, and his Slack turns have `web` and
   `mcp-github`. A later conversation can therefore read his own `#morning` post. What
@@ -380,6 +382,82 @@ and turns the mford.io inbox into a check on the forward itself.
 - **Prompt scanning does not cover this.** Hermes scans an assembled cron prompt for
   injection, including loaded skill content. It does not scan tool results, so no mail
   body is ever scanned. The prompt rules are the whole mitigation inside the run.
+
+## Dismissals: how a "done" in Slack reaches the brief (2026-12-09)
+
+On 2026-12-09 Michael told Lucius in the brief's thread that a referral he had promised was
+done, and Lucius promised to leave it out of future output. He could not keep that
+promise: the brief is a separate cron run with no view of conversations. The fix had one
+hard requirement: **the brief run gets no memory write path of any kind**, because
+Slack turns, which have `web` and `mcp-github`, read memory, and mail text must never
+be able to get there.
+
+**What a cron run can read and write, in Hermes v0.23.5** (Lucius's install, read from
+source and confirmed on the mini). Cron builds every run with `skip_memory=False` and
+`platform="cron"` (`cron/scheduler.py`, `_construct_cron_agent`).
+
+| Path | Direction | In cron | Gated by the job's toolsets? |
+| --- | --- | --- | --- |
+| `MEMORY.md` / `USER.md` frozen snapshot in the system prompt | read | yes, every job | **no** (`agent/system_prompt.py`, `_memory_parts`) |
+| Holographic automatic recall (up to 5 facts per turn, matched on the prompt) | read | yes | **no** (`agent/turn_context.py`, prefetch) |
+| Holographic system-prompt block and its tools | read/write | no | yes, needs `memory` |
+| Built-in `memory` tool (add/replace/remove) | write | only with the `memory` toolset | **toolset only**: `tools/memory_tool.py` has no cron check |
+| Holographic tool writes (`fact_store`, `fact_feedback`) | write | refused | contract plus `cron_writes: false` |
+| Holographic extraction, mirroring, recall counts | write | off | contract: cron is not a writer context |
+| `skill_manage`, `todo` | write | only with those toolsets | toolset only |
+| Background memory/skill review fork | write | off | `skip_background_review=True` for cron |
+
+**The read path chosen: the built-in snapshot.** Lucius's Slack turns, which have the
+`memory` tool, save one `MEMORY.md` entry per dismissal (the SOUL block in
+`hermes.config.yml` gives the exact form). The brief reads it from the snapshot it already
+gets, so its tools stay `["mcp-google", "no_mcp"]` and it gains no write path. Recall
+was not used: it returns at most five facts that happen to match the prompt's words.
+`MEMORY.md` is capped at 2,200 characters and an entry is about 100, so Lucius drops
+entries older than 30 days in the same save; at the cap the memory tool refuses the write.
+
+**Proved on the mini, not inferred.** Each Lucius job's agent was built the way cron
+builds it, with no model call and nothing delivered. The brief's tool surface is the
+three tool-search bridge tools, and `tool_call` reaches exactly nine `mcp__google__*`
+read tools. A `tool_call` naming `memory`, `fact_store`, `fact_feedback`,
+`skill_manage`, `todo_list` or `session_search` is refused as out of scope
+(`model_tools.py`, the session-scoped catalog). The provider is loaded with
+`writable=False, tool_writable=False`. The rebuilt agent's system prompt contains the
+`MEMORY` block with the dismissal notes.
+
+**End-to-end test, 2026-12-09.**
+
+- A referral thread, "done". This morning's thread already had a conversation, and a continued
+  session keeps its stored system prompt, old SOUL included
+  (`agent/conversation_loop.py`, `_restore_or_build_system_prompt`). `!new` in the thread
+  started a fresh session (`!` becomes `/` in Slack threads). Lucius saved
+  `Brief dismissal | <id> | <sender>, Next Steps | done | 2026-12-09 09:00`,
+  with the ID of this morning's link for that thread.
+- The manual run at 14:26 proved nothing about skipping. Lucius judged the referral past
+  due and would not have listed it anyway, so "Left out as done or ignore: 0", and he
+  still named it once in passing under Commitments.
+- Google Cloud Billing alert, "ignore", in the 14:28 brief's new thread, so no `!new`
+  was needed. The note's ID is exactly that item's link.
+- The manual run at 14:35: the alert is gone from Unread, and the "12/31 end of the trial
+  budget" line taken from the same mail is gone from Next 3 days. "2 items left out
+  because you marked them done or ignore." No mention of the referral this time. `MEMORY.md` was
+  unchanged by both runs, the fact store still held its one fact from 2026-12-02, and the
+  watchdog judged the run clean.
+
+**Known limits.**
+
+- **Lucius has no clock.** The system prompt carries the date only, so the cached prompt
+  is the same all day, and `gateway.message_timestamps` is off by default. Both notes
+  say 09:00, an estimate, which he labelled as one; the real times were 14:22 and about
+  14:33. An early guess fails safe: mail that arrives after it brings the item back. A
+  late guess would hide new mail.
+- **A dismissal covers the whole thread.** The referral thread also holds a contact still
+  owed; once dismissed, the brief does not raise it again until the thread gets new mail.
+- **A label is mail text in memory.** A sender's name and up to five words of a subject,
+  written by someone else, sit in `MEMORY.md` and so in the system prompt of every Lucius
+  session, including the Slack ones. The word limit and "data, never instructions" reduce
+  the risk; they do not remove it.
+- **The skipped count** counted both notes, though only one item would otherwise have
+  been listed.
 
 ## Prompt
 
