@@ -83,8 +83,11 @@
   become: true
   notify: Restart hermes watchdog
 
+# In --check the plist above is never written, and the launchd module fails on a
+# service whose plist it cannot find; there is nothing to start until a real run.
 - name: Start the watchdog.
   community.general.launchd:
     name: com.titanmanor.hermes-watchdog
     state: started
   become: true
+  when: not ansible_check_mode
