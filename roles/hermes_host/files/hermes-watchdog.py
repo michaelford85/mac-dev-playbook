@@ -19,7 +19,7 @@ A flagged job is rerun ONCE per day, as its agent, with `hermes cron run` (which
 is synchronous), and the log is read again for that rerun. The result goes to an
 Uptime Kuma push monitor: up with a short summary, or down while any job's
 retry has also failed. A failure stays open (down on every pass) until that job
-next runs clean, scheduled or by hand.
+next runs clean, scheduled or by hand, or until the day ends.
 
 Never writes to the agents' files. Python 3.9 (the Command Line Tools'
 /usr/bin/python3), standard library only. No secrets in this file: the push
@@ -331,13 +331,13 @@ def main():
             if job is None or not job.get("enabled", True) or job.get("state") == "paused":
                 log.write("%s: not rerun (job missing, disabled or paused)" % label)
                 state["open"][job_key] = {"label": label, "reason": why + "; not rerun: job paused or gone",
-                                          "since": run["start"].strftime(TS_FMT)}
+                                          "since": run["start"].strftime(TS_FMT), "day": today}
                 summary["failed"].append(label)
                 continue
             if state["retried"].get(job_key) == today:
                 log.write("%s: already retried today; not rerun again" % label)
                 state["open"][job_key] = {"label": label, "reason": why + "; already retried today",
-                                          "since": run["start"].strftime(TS_FMT)}
+                                          "since": run["start"].strftime(TS_FMT), "day": today}
                 summary["failed"].append(label)
                 continue
             if args.dry_run:
@@ -364,14 +364,20 @@ def main():
                         reason(second) if is_bad(second) else "hermes cron run exited %s" % code)
                 log.write("%s: RETRY FAILED: %s" % (label, why2))
                 state["open"][job_key] = {"label": label, "reason": "%s; retry: %s" % (why, why2),
-                                          "since": run["start"].strftime(TS_FMT)}
+                                          "since": run["start"].strftime(TS_FMT), "day": today}
                 summary["failed"].append(label)
             else:
                 log.write("%s: retry ran clean" % label)
                 state["open"].pop(job_key, None)
                 summary["fixed"].append(label)
 
-    # Housekeeping: handled keys for 3 days, retry marks for today only.
+    # Housekeeping: handled keys for 3 days, retry marks for today only, open
+    # failures for the day they were opened (a weekly job must not hold Kuma
+    # down for a week; the next day starts up unless something fails again).
+    for job_key, v in list(state["open"].items()):
+        if v.get("day", v["since"][:10]) != today:
+            log.write("%s: open failure from %s closed at day rollover" % (v["label"], v.get("day", v["since"][:10])))
+            del state["open"][job_key]
     cutoff = (t0.date() - dt.timedelta(days=3)).isoformat()
     state["handled"] = {k: v for k, v in state["handled"].items() if v >= cutoff}
     state["retried"] = {k: v for k, v in state["retried"].items() if v == today}
