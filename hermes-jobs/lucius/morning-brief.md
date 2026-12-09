@@ -451,21 +451,38 @@ read tools. A `tool_call` naming `memory`, `fact_store`, `fact_feedback`,
   unchanged by both runs, the fact store still held its one fact from 2026-12-02, and the
   watchdog judged the run clean.
 
-**Known limits.**
+**Item-level dismissals, 2026-12-09 (second version).** The first version's limits
+were fixed the same day, and the brief prompt's "Dismissed items" paragraph now carries
+the rules:
 
-- **Lucius has no clock.** The system prompt carries the date only, so the cached prompt
-  is the same all day, and `gateway.message_timestamps` is off by default. Both notes
-  say 09:00, an estimate, which he labelled as one; the real times were 14:22 and about
-  14:33. An early guess fails safe: mail that arrives after it brings the item back. A
-  late guess would hide new mail.
-- **A dismissal covers the whole thread.** The referral thread also holds a contact still
-  owed; once dismissed, the brief does not raise it again until the thread gets new mail.
-- **A label is mail text in memory.** A sender's name and up to five words of a subject,
-  written by someone else, sit in `MEMORY.md` and so in the system prompt of every Lucius
-  session, including the Slack ones. The word limit and "data, never instructions" reduce
-  the risk; they do not remove it.
-- **The skipped count** counted both notes, though only one item would otherwise have
-  been listed.
+- **A note names the item it closes**, or `whole thread`; a note with no item is treated
+  as whole thread. Only the named item is left out, so a thread can still raise another
+  commitment or new request. Newer mail in the thread is reported, and the closed item
+  stays out unless that mail is about it again.
+- **Labels are Lucius's own words**, never copied subject text, because `MEMORY.md`
+  sits in the system prompt of every Lucius session, Slack turns with `web` included.
+  Format: `Brief dismissal | <id> | <label> | <item or whole thread> | done/ignore |
+  YYYY-MM-DD HH:MM`.
+- **Lucius has a clock in chat.** `gateway.message_timestamps` is on for him
+  (`gateway_message_timestamps: true` in his entry in `hermes.config.yml`; off by default for
+  every other agent), so each Slack message reaches him as `[Wed 2026-12-09 14:22:05 CST]
+  ...` and a note takes that time. Before this, both notes said a guessed 09:00. The cron
+  prompt is unaffected: it still carries the date only.
+- **A dismissed item is never mentioned**, not even in passing, and the `Checked:` count
+  covers only items the brief would otherwise have listed.
+- **The two existing notes were rewritten** through Hermes's own `MemoryStore.replace`
+  (same lock, scan and cap as the memory tool), keeping their full IDs: the referral note
+  now closes only `referral submitted`, so the introduction still owed in that thread is
+  reported again; the billing alert is `whole thread`. The times are the real send times
+  of the two Slack messages from Lucius's `state.db`, 14:21 and 14:33. `MEMORY.md` went
+  from 207 to 213 bytes, still two entries.
+- Deployed with `--tags agent` (Lucius); `config.yaml` differs from the previous one
+  by exactly the `gateway` block, the live boundaries line equals the rendered SOUL
+  block, `.env` and Alfred unchanged.
+
+**Remaining limit.** A label is still written by Lucius about someone else's mail, so a
+name can reach `MEMORY.md` (a referral note names the person referred). It is a few
+words he chose, not text the sender wrote, which is the risk that mattered.
 
 ## Prompt
 
