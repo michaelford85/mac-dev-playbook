@@ -63,6 +63,11 @@ under version control.
   (`plugins/platforms/slack/adapter.py`, `format_message`): a `<https:…|thread>` token
   is protected before escaping and posted unchanged, and his config does not set
   `rich_blocks`, so the Block Kit path is not used.
+  **Installed 2026-12-10 12:10, in sync, exactly:** tracked block **6281 bytes, sha256
+  `ff467eaf4c06645f…`**, stored and rendered **6523 bytes, sha256 `f14928c9cd47ae99…`**,
+  both read-back checks true, toolsets `["mcp-google", "no_mcp"]` and `wrap_response`
+  false unchanged, all three jobs resolved as before. First check: the 2026-12-11 07:40
+  brief.
 - **Job ID:** `a115a4a45507`, from the creation output.
 - **Schedule:** daily `40 7 * * *`, `America/Chicago`. Alfred's digest is 07:30 and
   Lucius's weather check-in is 07:35; 07:40 rather than the 07:36 first planned,
