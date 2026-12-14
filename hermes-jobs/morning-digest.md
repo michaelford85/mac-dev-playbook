@@ -23,7 +23,7 @@ commit.
   timezone. **An `--tags agent` run does not do this:** the role writes
   `config.yaml` and `.env`, and the gateway owns `jobs.json`, so a prompt change is
   always a second, separate step.
-- **Skill attached, prompt trimmed (2026-12-14, not installed yet).** The job now
+- **Skill attached, prompt trimmed (2026-12-14, installed 11:39, in sync, exactly).** The job now
   carries `skills: ["titan-manor-homelab"]`, so the scheduler loads the skill's text
   into the run's prompt ahead of the block below (`cron/scheduler_prompt.py`,
   `_load_cron_skill_parts`), with no `skills` toolset. The prompt opens by pointing at
@@ -37,6 +37,14 @@ commit.
   by exact name with no near-matches. One clause was **added**: the skill calls a
   push monitor missing from `monitors` after a Kuma restart expected, and the digest
   must still report it, because that is the case this digest exists to catch.
+  Installed with `hermes cron edit c9f482d726cc --prompt "$(cat ...)"` and `--skill
+  titan-manor-homelab` as `hermes`; read back out of `jobs.json`, the stored prompt is
+  byte-for-byte the block below, **4247 bytes, sha256 `a5f3588dab067519…`** (was 5376
+  bytes, `17b504b4ce0c1e22…`). `skills: ["titan-manor-homelab"]`, `enabled_toolsets`
+  still `["terminal", "no_mcp"]` -> `['terminal']`, schedule and next run unchanged,
+  release-watch untouched. Before installing, both jobs' assembled prompts (skill text
+  first, then the job's prompt) were built with the scheduler's own
+  `_build_job_prompt`, usage counter stubbed, and passed its injection scanner.
 - **Portainer is no longer known-normal (2026-12-14).** It is now a declared compose
   project on infra01 (`~/docker/portainer`, `portainer/portainer-ce:2.45.5`, from
   `titan-manor-ops` 12bdd66), and `ssh infra01 image-drift` lists it under its own
