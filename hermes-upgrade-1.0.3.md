@@ -550,9 +550,30 @@ The upgrade then changes only the code.
    migration writes (B4).
 
    Keep the existing `creates:` install for a fresh machine.
-5. **Holographic pin.** Pass the pinned ref to `plugins install` so a rebuild
-   doesn't get 0.41.0. Look up the exact flag in the rehearsal.
+5. **Holographic pin.** `plugins install ... --ref 715cee5b...`. The flag exists
+   in v0.23.4, v0.23.5 and v1.0.3 (`hermes_cli/subcommands/plugins.py:28`).
 6. Fix the stale code references in comments.
+
+**C0a deployed 2026-12-14, 16:42 (Alfred) and 16:43 (Lucius)**, with `--tags agent`, one
+agent at a time (commits `26847e0`, `4ec3201`).
+- **Version check.** It passed: `v0.23.4` and `v0.23.5`.
+- **config.yaml.** Each matches its local render byte for byte (Alfred `afa7b6fd`,
+  Lucius `50f182f4`). Hermes added no keys: there is no `_default_plugins_installed`,
+  `_config_version` is still 54, and `plugins/` still holds holographic only.
+- **Gateways.** They reloaded under launchd (Alfred 49064 → 52291, Lucius
+  15026 → 52739), and both argvs carry `--external-supervisor`.
+- **Startup.**
+  - Slack Socket Mode reconnected for both.
+  - Lucius's MCP servers re-registered: google 9 tools, github 30.
+  - Plugin discovery: 63 found, 58 enabled.
+  - The logs show no warning about the new keys or about `mobile_device`.
+  - The one security-audit warning (SSH password authentication) was already
+    there before.
+- **Jobs.** Both `jobs.json` files are unchanged (`7e2923ef`, `7812dee5`), and
+  all five next runs are the same.
+- **Resolver.** The live rerun matches the morning baseline for every row and
+  job. The deny lists now include `mobile_device`.
+- **Watchdog.** The first pass after the restart (16:46:26) pushed up.
 
 ### C1. Backups first, before touching either agent
 
