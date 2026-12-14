@@ -44,17 +44,35 @@ commit.
   this job does is web search and page extraction against public release sources; it
   reaches no host other than `infra01`, and it reads nothing from `infra01` beyond
   those two commands.
-- **Toolsets:** `enabled_toolsets: null` in the live `jobs.json`, which is
-  unrestricted **in practice, not just by inference**: the first run read and linked
-  GitHub release pages for Grafana, Hermes, Podman, Ollama and Home Assistant, so web
-  search and page extraction both work. The job therefore gets the gateway's default
-  set less the two disabled globally in `hermes.config.yml` (`computer_use`,
-  `desktop_ui`), which is what steps 3 and 4 need.
-  Worth knowing because `morning-digest` is deliberately restricted to
-  `["terminal"]`, which is enough for SSH commands and nothing else: if this job is
-  ever given that restriction, or starts reporting "nothing new this week" every week
-  while releases are obviously shipping, check this field before suspecting the
-  release sources. A missing web toolset looks exactly like a quiet week.
+- **Toolsets: `["terminal", "web", "no_mcp"]`, as of 2026-12-14.** Until then the
+  field was `null`, which resolved to all 16 of the gateway's toolsets, `memory`,
+  `cronjob`, `file`, `skills`, `code_execution` and `delegation` among them, for a job
+  that reads web pages. On 2026-12-14 the run reached for `execute_code`, the cron
+  classifier blocked it (`BLOCKED: execute_code runs arbitrary local Python`), the run
+  recovered and posted, and the watchdog then reran it for that line, so `#oracle` got
+  the report twice. What the job needs, from the prompt and every run's tool calls
+  (11-28 to 12-14): `terminal` for the two `ssh infra01` commands and for `cat` and
+  `printf` on the state file, and `web` (`web_search`, `web_extract`) for the release
+  sources. The `memory` and `write_file` calls on 11-28 and 11-30 were the one-time
+  state-file migration and a workaround for a blocked interpreter; step 4 now names the
+  commands to use, and a job that reads the web must not hold a memory write path
+  (see the lesson in `hermes-host.md`). Set through the gateway's web API (the CLI has
+  no flag; see `hermes-jobs/lucius/morning-brief.md`, "Setting `enabled_toolsets`"),
+  read back from `jobs.json`, and resolved before and after: 16 toolsets before,
+  `['terminal', 'web']` after (2026-12-14 11:14, HTTP 200). Prompt (2281 bytes,
+  `c72b367310ab8f5d…`), schedule, timezone and next run unchanged; `morning-digest`
+  unchanged (`["terminal", "no_mcp"]` -> `['terminal']`). A missing `web` toolset
+  looks exactly like a quiet week: if the job starts reporting "nothing new this week"
+  while releases are obviously shipping, check this field first.
+- **The homelab skill, attached to the job.** Every run opened with
+  `skill_view(titan-manor-homelab)`, which is in the `skills` toolset, now gone. The
+  facts step 1 leans on (compare `image-drift` by IMAGE; `code-server` is not in
+  Docker; job state lives in `/state`) come instead from the job's own `skills` field
+  (`hermes cron edit 73405f89aa44 --skill titan-manor-homelab`): the scheduler loads
+  the skill's text into the run's prompt itself (`cron/scheduler_prompt.py`,
+  `_load_cron_skill_parts`), so the job keeps the facts without `skill_manage` or
+  any other toolset. Read back: `skills: ["titan-manor-homelab"]`, and the
+  scheduler's own loader returns the skill's full 5871 characters.
 
 ## The prompt
 
