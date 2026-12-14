@@ -10,6 +10,11 @@
   <array>
     <string>{{ hermes_home }}/.local/bin/hermes</string>
     <string>gateway</string>
+    <string>run</string>
+    <!-- launchd owns this process. Without the flag, `hermes update` or an
+         in-chat restart arms a detached relaunch outside launchd, without the
+         environment below (hermes_cli/gateway.py _prepare_profile_gateway_update_restart). -->
+    <string>--external-supervisor</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
