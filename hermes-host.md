@@ -1125,13 +1125,18 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
   starts.
 - **How it sorts a run (since 2026-12-14):**
   - **Rerun:** Hermes logged the run `failed`; or `Terminal requirements check failed`,
-    or the terminal or file check did not answer or returned False (Hermes still says
-    "completed successfully" and the job posts "Digest broken"); or an MCP circuit
+    or the terminal or file check did not answer or returned False, **and no terminal
+    call succeeded after it** (`tool terminal completed` in the run's session; Hermes
+    still says "completed successfully" and the job posts "Digest broken" or "couldn't
+    gather any data"); or an MCP circuit
     breaker tripped (`rejected the last N calls`) and the turn did not end on its own
     text response (`Turn ended: reason=` anything but `text_response`).
   - **Warn, never rerun:** the run completed and was delivered, but a tool call was
-    refused (`BLOCKED:`), the turn ended on `guardrail_halt`, or a circuit tripped and
-    the model finished anyway. The post went out; a rerun would post it twice, which
+    refused (`BLOCKED:`), the turn ended on `guardrail_halt`, a circuit tripped and
+    the model finished anyway, or the terminal check failed and later terminal calls
+    succeeded (since 2026-12-14, second change: release-watch on 12-07 lost the check
+    at 07:45:18 yet ran 8 terminal calls and posted a full report, and a rerun would
+    only have posted it again). The post went out; a rerun would post it twice, which
     is what happened to release-watch on 2026-12-14 (an `execute_code` call blocked at
     07:45:16, the run recovered and posted at 07:46:21, and the old watchdog reran it).
   - **Undelivered, never rerun:** the run completed but no delivery line followed
@@ -1143,9 +1148,12 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
     ID, `Job '<id>': delivered to slack:<channel> via live adapter ... message_id=...`.
     "Failed" is `Job '<name>' failed: ...`. Replayed over every real cron run in both
     agents' logs (62, 2026-11-27 to 2026-12-14): every completed run had its delivery
-    line; 4 runs class as rerun (the three `docker version` timeouts of 12-04 and 12-07,
-    and Lucius's 12-01 github-weekly circuit trip that ended in `guardrail_halt`) and 3
-    as warn (release-watch's blocked commands on 11-28, 11-30 and 12-14).
+    line. With the terminal refinement, 3 runs class as rerun (the 12-04 and 12-07
+    digests, which ran no terminal call after the timeout and posted `[CRON_FAILURE]`
+    and "Digest broken, 1 issue: I couldn't gather any data"; and Lucius's 12-01
+    github-weekly circuit trip that ended in `guardrail_halt`) and 4 as warn
+    (release-watch's terminal timeout on 12-07 with 8 later calls, and its blocked
+    commands on 11-28, 11-30 and 12-14).
   - A chat turn's lines are never pinned on a cron run.
   - Deployed 2026-12-14 11:23 (`--tags watchdog`, Alfred; script sha256
     `a1d2ef76cd12848d…`). A dry run of the deployed script over that morning's real

@@ -7,14 +7,16 @@ errors.log, rebuilds the cron runs that finished since the last pass, and
 sorts each one into a class:
 
   rerun    the run was stopped or gutted: Hermes logged it as failed; the
-           terminal/file requirements check failed or did not answer (Hermes
-           still logs "completed successfully" and the job posts "Digest
-           broken"); or an MCP circuit breaker tripped ("rejected the last N
+           terminal/file requirements check failed or did not answer and no
+           terminal call succeeded after it (Hermes still logs "completed
+           successfully" and the job posts "Digest broken" or "couldn't gather
+           any data"); or an MCP circuit breaker tripped ("rejected the last N
            calls") and the turn did not end on its own text response
   warn     the run completed, its turn ended on its own text response or a
            guardrail halt, and the post was delivered, but on the way a tool call
-           was refused ("BLOCKED:"), a guardrail halted the turn, or a circuit
-           tripped and the model worked around it
+           was refused ("BLOCKED:"), a guardrail halted the turn, a circuit
+           tripped and the model worked around it, or the terminal check timed
+           out and later terminal calls succeeded anyway
   undelivered  the run completed but no "delivered to" line followed it
   clean    none of the above
 
@@ -60,6 +62,7 @@ END_FAIL = re.compile(r"^Job '(?P<name>.*)' failed: ")
 DELIVERED = re.compile(r"^Job '(?P<id>[0-9a-f]+)': delivered to ")
 DELIVERY_ERR = re.compile(r"^Job '(?P<id>[0-9a-f]+)': (?P<detail>delivery (?:error|warning): .*)")
 TURN_END = re.compile(r"^Turn ended: reason=(?P<reason>[a-z_]+)")
+TERMINAL_OK = re.compile(r"^tool terminal completed \(")
 # How long after "completed successfully" the delivery line may still be on its way.
 DELIVERY_GRACE = dt.timedelta(minutes=3)
 
@@ -153,7 +156,7 @@ def build_runs(rows):
             if m:
                 r = {"name": m.group("name"), "id": m.group("id"), "start": ts, "end": None,
                      "outcome": None, "session": None, "flags": [], "turn_end": None,
-                     "delivered": None, "delivery_error": None}
+                     "delivered": None, "delivery_error": None, "terminal_ok": []}
                 runs.append(r)
                 open_runs.append(r)
                 continue
@@ -190,6 +193,9 @@ def build_runs(rows):
             m = TURN_END.match(msg)
             if m and by_sess[sess]["end"] is None:
                 by_sess[sess]["turn_end"] = m.group("reason")
+        if logger == "agent.tool_executor" and sess and sess in by_sess and TERMINAL_OK.match(msg):
+            if by_sess[sess]["end"] is None:
+                by_sess[sess]["terminal_ok"].append(ts)
         for kind, want_logger, pat in MARKERS:
             if want_logger and logger != want_logger:
                 continue
@@ -227,7 +233,19 @@ def classify(run, at, needs_delivery=True):
     if run["outcome"] == "failed":
         return "rerun", reason(run, "job failed")
     if "terminal" in kinds:
-        return "rerun", reason(run)
+        first = min((parse_ts(f["ts"]) for f in run["flags"] if f["kind"] == "terminal" and f["ts"]),
+                    default=None)
+        later = [t for t in run.get("terminal_ok", []) if first is not None and t >= first]
+        if not later or (needs_delivery and not run["delivered"]):
+            return "rerun", reason(run)
+        # The check timed out, but the terminal worked afterwards and the post went
+        # out: a rerun would only post the same report twice.
+        lead = "terminal check failed, then %d terminal call(s) succeeded" % len(later)
+        if kinds == {"terminal"}:
+            return "warn", reason(run, lead)
+        if "circuit" in kinds and run["turn_end"] != "text_response":
+            return "rerun", reason(run, "circuit tripped and the turn ended on %s" % (run["turn_end"] or "no end line"))
+        return "warn", reason(run, lead)
     if "circuit" in kinds and run["turn_end"] != "text_response":
         return "rerun", reason(run, "circuit tripped and the turn ended on %s" % (run["turn_end"] or "no end line"))
     if needs_delivery and not run["delivered"]:
