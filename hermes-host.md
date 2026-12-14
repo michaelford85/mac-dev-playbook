@@ -1123,18 +1123,43 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
   run that the session's `platform=cron` turn line binds. Untagged lines belong to every
   run open at the time; the terminal check is one, because it runs before the turn
   starts.
-- **What it flags:** `Terminal requirements check failed`, or the terminal or file
-  check not answering or returning False; an MCP server's circuit breaker
-  (`rejected the last N calls`); a classifier `BLOCKED:` on a tool call; a turn that
-  ended on `guardrail_halt`; and a run that Hermes itself logged as `failed`. A chat
-  turn's lines are never pinned on a cron run.
-- **What it does about it:** reruns the job **once per job per day**, as its agent:
+- **How it sorts a run (since 2026-12-14):**
+  - **Rerun:** Hermes logged the run `failed`; or `Terminal requirements check failed`,
+    or the terminal or file check did not answer or returned False (Hermes still says
+    "completed successfully" and the job posts "Digest broken"); or an MCP circuit
+    breaker tripped (`rejected the last N calls`) and the turn did not end on its own
+    text response (`Turn ended: reason=` anything but `text_response`).
+  - **Warn, never rerun:** the run completed and was delivered, but a tool call was
+    refused (`BLOCKED:`), the turn ended on `guardrail_halt`, or a circuit tripped and
+    the model finished anyway. The post went out; a rerun would post it twice, which
+    is what happened to release-watch on 2026-12-14 (an `execute_code` call blocked at
+    07:45:16, the run recovered and posted at 07:46:21, and the old watchdog reran it).
+  - **Undelivered, never rerun:** the run completed but no delivery line followed
+    within 3 minutes, or Hermes logged `delivery error`. Reported as a failure (down).
+    Not resent, for the reason Hermes itself gives: a send that may have landed must
+    not be replayed.
+  - **"Completed and delivered"** is two scheduler lines for the run:
+    `Job '<name>' completed successfully`, then, a second or two later and keyed by job
+    ID, `Job '<id>': delivered to slack:<channel> via live adapter ... message_id=...`.
+    "Failed" is `Job '<name>' failed: ...`. Replayed over every real cron run in both
+    agents' logs (62, 2026-11-27 to 2026-12-14): every completed run had its delivery
+    line; 4 runs class as rerun (the three `docker version` timeouts of 12-04 and 12-07,
+    and Lucius's 12-01 github-weekly circuit trip that ended in `guardrail_halt`) and 3
+    as warn (release-watch's blocked commands on 11-28, 11-30 and 12-14).
+  - A chat turn's lines are never pinned on a cron run.
+- **What it does about a rerun-class run:** reruns the job **once per job per day**, as its agent:
   `sudo -iu <user> hermes cron run <id>`. That command is synchronous, so the watchdog
-  then reads the log again for that rerun. For a sandboxed agent it passes the
+  then reads the log again for that rerun, waiting up to a minute for its delivery
+  line, which lands a second or two after the command returns. For a sandboxed agent it passes the
   gateway's `DOCKER_HOST` through `env`: Alfred's login shell has none, and without it
   the rerun would fail its terminal check every time, whatever the VM was doing. It
   does not rerun a job that is paused, disabled or gone.
-- **Where it reports:** an Uptime Kuma push monitor. The URL comes from 1Password
+- **Where it reports:** an Uptime Kuma push monitor, which takes only `up` or `down`
+  (the push route maps anything but `up` to down), so there is no warning status to
+  use. A warning is pushed as `up` with `WARNING today (delivered, not rerun): <job>
+  at <time>: <reason>` appended to the message, and kept on every pass until the day
+  ends, so the monitor's current message still shows it hours later. Paging on `down`
+  for a post that went out would teach the alert to be ignored. The URL comes from 1Password
   (vault `Hermes`, item `Hermes Agent`, field `kuma_watchdog_push_url`) and sits in
   `/usr/local/etc/hermes-watchdog/push_url`, mode 0600, root. Every pass pushes `up`
   with a summary ("ok: 2 clean", "fixed by retry: alfred/morning-digest", "no runs since
@@ -1151,7 +1176,8 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
   minutes, and a dead watchdog or a dead mini shows as down too. A rerun blocks its
   pass, and launchd does not start a second instance while one runs.
 - **State:** `/var/db/hermes-watchdog/state.json`, root, 0600. It holds the last pass
-  time, the runs already judged (kept 3 days), today's retries, and the open failures.
+  time, the runs already judged (kept 3 days), today's retries, today's warnings, and
+  the open failures.
   The retry is recorded **before** the rerun starts, so a crash mid-rerun cannot lead
   to a second one.
 - **Its own log:** `/var/log/hermes-watchdog.log`, 0600 root (read it with `sudo`),

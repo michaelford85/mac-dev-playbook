@@ -3,23 +3,35 @@
 
 Runs as root from a LaunchDaemon, outside both agents, every few minutes. For
 each agent it reads ~/.hermes/logs/agent.log (and its rotations) plus
-errors.log, rebuilds the cron runs that finished since the last pass, and flags
-a run that shows any of:
+errors.log, rebuilds the cron runs that finished since the last pass, and
+sorts each one into a class:
 
-  terminal   the terminal/file requirements check failed or did not answer
-  circuit    an MCP server's circuit breaker tripped ("rejected the last N calls")
-  blocked    a tool call was refused by the command classifier ("BLOCKED:")
-  guardrail  the turn ended on a guardrail halt
+  rerun    the run was stopped or gutted: Hermes logged it as failed; the
+           terminal/file requirements check failed or did not answer (Hermes
+           still logs "completed successfully" and the job posts "Digest
+           broken"); or an MCP circuit breaker tripped ("rejected the last N
+           calls") and the turn did not end on its own text response
+  warn     the run completed, its turn ended on its own text response or a
+           guardrail halt, and the post was delivered, but on the way a tool call
+           was refused ("BLOCKED:"), a guardrail halted the turn, or a circuit
+           tripped and the model worked around it
+  undelivered  the run completed but no "delivered to" line followed it
+  clean    none of the above
 
-A run's own status cannot be used: Hermes logs "completed successfully" and
-stores last_status ok for a run that lost its terminal and posted "Digest
-broken". Only the log shows it.
+"Completed and delivered" means both scheduler lines for the run: "Job '<name>'
+completed successfully" and then "Job '<id>': delivered to <platform>:<chat>",
+logged a second or two later. "Failed" is "Job '<name>' failed: ...". A run's
+own status alone cannot be used: it is ok for a run that lost its terminal.
 
-A flagged job is rerun ONCE per day, as its agent, with `hermes cron run` (which
-is synchronous), and the log is read again for that rerun. The result goes to an
-Uptime Kuma push monitor: up with a short summary, or down while any job's
-retry has also failed. A failure stays open (down on every pass) until that job
-next runs clean, scheduled or by hand, or until the day ends.
+A rerun-class job is rerun ONCE per day, as its agent, with `hermes cron run`
+(which is synchronous), and the log is read again for that rerun. A warn-class
+run is never rerun: its post went out, and a rerun posts a second one. An
+undelivered run is not rerun either (Hermes itself declines to resend when a
+send may have landed); it is reported as a failure. The result goes to an Uptime
+Kuma push monitor, which takes only up or down: up with a short summary that
+carries the day's warnings, or down while any failure is open. A failure stays
+open (down on every pass) until that job next completes and delivers, scheduled
+or by hand, or until the day ends.
 
 Never writes to the agents' files. Python 3.9 (the Command Line Tools'
 /usr/bin/python3), standard library only. No secrets in this file: the push
@@ -34,6 +46,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -44,6 +57,11 @@ START = re.compile(r"^Running job '(?P<name>.*)' \(ID: (?P<id>[0-9a-f]+)\)$")
 TURN = re.compile(r"^conversation turn: session=(?P<sess>\S+) .*\bplatform=cron\b")
 END_OK = re.compile(r"^Job '(?P<name>.*)' completed successfully$")
 END_FAIL = re.compile(r"^Job '(?P<name>.*)' failed: ")
+DELIVERED = re.compile(r"^Job '(?P<id>[0-9a-f]+)': delivered to ")
+DELIVERY_ERR = re.compile(r"^Job '(?P<id>[0-9a-f]+)': (?P<detail>delivery (?:error|warning): .*)")
+TURN_END = re.compile(r"^Turn ended: reason=(?P<reason>[a-z_]+)")
+# How long after "completed successfully" the delivery line may still be on its way.
+DELIVERY_GRACE = dt.timedelta(minutes=3)
 
 # (kind, logger, pattern). Checked against every line attributed to a run.
 MARKERS = [
@@ -134,7 +152,8 @@ def build_runs(rows):
             m = START.match(msg)
             if m:
                 r = {"name": m.group("name"), "id": m.group("id"), "start": ts, "end": None,
-                     "outcome": None, "session": None, "flags": []}
+                     "outcome": None, "session": None, "flags": [], "turn_end": None,
+                     "delivered": None, "delivery_error": None}
                 runs.append(r)
                 open_runs.append(r)
                 continue
@@ -147,6 +166,17 @@ def build_runs(rows):
                         open_runs.remove(r)
                         break
                 continue
+            m = DELIVERED.match(msg) or DELIVERY_ERR.match(msg)
+            if m:
+                # Logged after the run closed, keyed by job ID: the latest closed run of that job.
+                for r in reversed(runs):
+                    if r["id"] == m.group("id") and r["end"] is not None and r["delivered"] is None:
+                        if msg.startswith("Job '%s': delivered to " % r["id"]):
+                            r["delivered"] = True
+                        else:
+                            r["delivery_error"] = m.group("detail")[:120]
+                        break
+                continue
         if logger == "agent.turn_context":
             m = TURN.match(msg)
             if m:
@@ -156,6 +186,10 @@ def build_runs(rows):
                         by_sess[r["session"]] = r
                         break
                 continue
+        if logger == "agent.conversation_loop" and sess and sess in by_sess:
+            m = TURN_END.match(msg)
+            if m and by_sess[sess]["end"] is None:
+                by_sess[sess]["turn_end"] = m.group("reason")
         for kind, want_logger, pat in MARKERS:
             if want_logger and logger != want_logger:
                 continue
@@ -175,11 +209,7 @@ def run_key(agent, run):
     return "%s|%s|%s" % (agent, run["id"], run["start"].strftime(TS_FMT))
 
 
-def reason(run):
-    if run["outcome"] == "failed":
-        lead = "job failed"
-    else:
-        lead = None
+def reason(run, lead=None):
     kinds = []
     for f in run["flags"]:
         if f["kind"] not in kinds:
@@ -189,8 +219,32 @@ def reason(run):
     return "; ".join(parts)
 
 
-def is_bad(run):
-    return bool(run["flags"]) or run["outcome"] == "failed"
+def classify(run, at, needs_delivery=True):
+    """(class, reason): class is pending, rerun, undelivered, warn or clean."""
+    if run["end"] is None:
+        return "pending", ""
+    kinds = {f["kind"] for f in run["flags"]}
+    if run["outcome"] == "failed":
+        return "rerun", reason(run, "job failed")
+    if "terminal" in kinds:
+        return "rerun", reason(run)
+    if "circuit" in kinds and run["turn_end"] != "text_response":
+        return "rerun", reason(run, "circuit tripped and the turn ended on %s" % (run["turn_end"] or "no end line"))
+    if needs_delivery and not run["delivered"]:
+        if run["delivery_error"]:
+            return "undelivered", reason(run, "not delivered: " + run["delivery_error"])
+        if at - run["end"] < DELIVERY_GRACE:
+            return "pending", ""
+        return "undelivered", reason(run, "completed but no delivery line")
+    if kinds:
+        return "warn", reason(run)
+    return "clean", ""
+
+
+def needs_delivery(job):
+    """A job that delivers nowhere (local output only) has no delivery line to wait for."""
+    deliver = (job or {}).get("deliver", "origin")
+    return bool(deliver) and str(deliver).split(":")[0] not in ("local", "none")
 
 
 def job_record(home, job_id):
@@ -289,6 +343,7 @@ def main():
     state.setdefault("handled", {})
     state.setdefault("retried", {})
     state.setdefault("open", {})
+    state.setdefault("warned", {})
     t0 = now()
     today = t0.date().isoformat()
     lookback = dt.timedelta(minutes=cfg.get("lookback_minutes", 90))
@@ -299,7 +354,7 @@ def main():
     else:
         since = t0 - lookback
     timeout_s = int(cfg.get("rerun_timeout_minutes", 30)) * 60
-    summary = {"clean": [], "fixed": [], "failed": [], "pending": 0}
+    summary = {"clean": [], "fixed": [], "failed": [], "warned": [], "pending": 0}
 
     for agent in cfg["agents"]:
         logs_dir = (os.path.join(args.logs_root, agent["name"]) if args.logs_root
@@ -308,26 +363,39 @@ def main():
         for run in runs:
             if run["start"] < since:
                 continue
-            if run["end"] is None:
-                summary["pending"] += 1
-                continue
             key = run_key(agent["name"], run)
             if key in state["handled"]:
                 continue
             job_key = "%s|%s" % (agent["name"], run["id"])
             label = "%s/%s" % (agent["name"], run["name"])
-            if not is_bad(run):
-                state["handled"][key] = today
-                summary["clean"].append(label)
+            job = job_record(agent["home"], run["id"]) if not args.logs_root else {"enabled": True}
+            cls, why = classify(run, t0, needs_delivery(job))
+            if cls == "pending":
+                summary["pending"] += 1
+                continue
+            state["handled"][key] = today
+            if cls in ("clean", "warn"):
+                if cls == "clean":
+                    summary["clean"].append(label)
+                else:
+                    log.write("%s run at %s completed and delivered with a warning, not rerun: %s"
+                              % (label, run["start"], why))
+                    state["warned"][job_key] = {"label": label, "reason": why, "day": today,
+                                                "at": run["start"].strftime("%H:%M")}
+                    summary["warned"].append(label)
                 if job_key in state["open"]:
-                    log.write("%s ran clean at %s; closing its open failure" % (label, run["start"]))
+                    log.write("%s completed and delivered at %s; closing its open failure" % (label, run["start"]))
                     del state["open"][job_key]
                 continue
+            if cls == "undelivered":
+                log.write("%s run at %s flagged: %s; not rerun (a resend could post twice)"
+                          % (label, run["start"], why))
+                state["open"][job_key] = {"label": label, "reason": why,
+                                          "since": run["start"].strftime(TS_FMT), "day": today}
+                summary["failed"].append(label)
+                continue
 
-            why = reason(run)
             log.write("%s run at %s flagged: %s" % (label, run["start"], why))
-            state["handled"][key] = today
-            job = job_record(agent["home"], run["id"]) if not args.logs_root else {"enabled": True}
             if job is None or not job.get("enabled", True) or job.get("state") == "paused":
                 log.write("%s: not rerun (job missing, disabled or paused)" % label)
                 state["open"][job_key] = {"label": label, "reason": why + "; not rerun: job paused or gone",
@@ -349,19 +417,31 @@ def main():
             if args.simulate_rerun:
                 log.write("%s: rerun simulated as %s" % (label, args.simulate_rerun))
                 second = {"flags": [] if args.simulate_rerun == "ok" else
-                          [{"kind": "terminal", "ts": "", "detail": "simulated"}], "outcome": "ok", "end": now()}
+                          [{"kind": "terminal", "ts": "", "detail": "simulated"}], "outcome": "ok",
+                          "end": now(), "turn_end": "text_response", "delivered": True, "delivery_error": None}
                 code = 0
+                cls2, why2 = classify(second, now(), needs_delivery(job))
             else:
                 started, code = rerun(agent, run["id"], timeout_s, log)
-                later = [r for r in build_runs(read_lines(logs_dir, started - dt.timedelta(seconds=5)))
-                         if r["id"] == run["id"] and r["start"] >= started - dt.timedelta(seconds=5)]
-                second = later[-1] if later else None
+                # The delivery line follows `hermes cron run`'s exit by a second or two.
+                for _ in range(7):
+                    later = [r for r in build_runs(read_lines(logs_dir, started - dt.timedelta(seconds=5)))
+                             if r["id"] == run["id"] and r["start"] >= started - dt.timedelta(seconds=5)]
+                    second = later[-1] if later else None
+                    cls2, why2 = classify(second, now(), needs_delivery(job)) if second else ("missing", "")
+                    if cls2 != "pending" or code is None:
+                        break
+                    time.sleep(10)
                 if second is not None and second["end"] is not None:
                     state["handled"][run_key(agent["name"], second)] = today
-            if second is None or second["end"] is None or code != 0 or is_bad(second):
+            if cls2 == "warn":
+                state["warned"][job_key] = {"label": label, "reason": "retry: " + why2, "day": today,
+                                            "at": second["start"].strftime("%H:%M") if "start" in second else ""}
+            if second is None or second["end"] is None or code != 0 or cls2 not in ("clean", "warn"):
                 why2 = ("rerun not found in the log" if second is None else
                         "rerun did not finish" if second["end"] is None or code is None else
-                        reason(second) if is_bad(second) else "hermes cron run exited %s" % code)
+                        "rerun delivered nothing yet" if cls2 == "pending" else
+                        why2 if cls2 in ("rerun", "undelivered") else "hermes cron run exited %s" % code)
                 log.write("%s: RETRY FAILED: %s" % (label, why2))
                 state["open"][job_key] = {"label": label, "reason": "%s; retry: %s" % (why, why2),
                                           "since": run["start"].strftime(TS_FMT), "day": today}
@@ -378,6 +458,7 @@ def main():
         if v.get("day", v["since"][:10]) != today:
             log.write("%s: open failure from %s closed at day rollover" % (v["label"], v.get("day", v["since"][:10])))
             del state["open"][job_key]
+    state["warned"] = {k: v for k, v in state["warned"].items() if v["day"] == today}
     cutoff = (t0.date() - dt.timedelta(days=3)).isoformat()
     state["handled"] = {k: v for k, v in state["handled"].items() if v >= cutoff}
     state["retried"] = {k: v for k, v in state["retried"].items() if v == today}
@@ -397,6 +478,10 @@ def main():
         if summary["pending"]:
             bits.append("%d still running" % summary["pending"])
         msg = "ok: " + (", ".join(bits) if bits else "no runs since last pass")
+        if state["warned"]:
+            # Kept all day, so the monitor's current message still shows it hours later.
+            msg += "; WARNING today (delivered, not rerun): " + "; ".join(
+                "%s at %s: %s" % (v["label"], v["at"], v["reason"]) for v in state["warned"].values())
     if not args.no_push:
         push(cfg["push_url_file"], status, msg, log, args.dry_run)
     log.write("pass since %s: %s; %s" % (since.strftime(TS_FMT), status, msg))
