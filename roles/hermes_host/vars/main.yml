@@ -16,6 +16,8 @@ hermes_user: "{{ _hermes_a.user }}"
 hermes_home: "{{ _hermes_a.home }}"
 hermes_account_comment: "{{ _hermes_a.account_comment }}"
 hermes_config_version: "{{ _hermes_a.config_version }}"
+# The Hermes release this agent's checkout must be at (`git describe --tags`).
+hermes_version: "{{ _hermes_a.hermes_version }}"
 hermes_gateway_label: "{{ _hermes_a.gateway_label }}"
 
 hermes_op_vault: "{{ _hermes_a.op_vault }}"
@@ -58,6 +60,9 @@ hermes_google_credentials_dir: "{{ hermes_home }}/.hermes/google-credentials"
 
 hermes_memory_provider: "{{ _hermes_a.memory_provider | default('') }}"
 hermes_memory_plugin_settings_key: "{{ _hermes_a.memory_plugin_settings_key | default('') }}"
+# Commit the provider plugin is installed at. Empty means whatever the live
+# catalog pins on the day, which is not a version anyone chose.
+hermes_memory_plugin_ref: "{{ _hermes_a.memory_plugin_ref | default('') }}"
 hermes_memory_store_settings: "{{ _hermes_a.memory_store_settings | default({}) }}"
 
 # Prefix each incoming chat message with its send time ("[Wed 2026-12-09

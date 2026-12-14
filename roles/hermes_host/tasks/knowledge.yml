@@ -36,6 +36,10 @@
 # Hermes owns and rebuilds, so they are installed through the agent rather
 # than with a pip task pointing at a path Hermes rewrites on update.
 #
+# --ref pins the commit (memory_plugin_ref in hermes.config.yml). Without it the
+# name resolves through the LIVE catalog, so a rebuild would get whatever is
+# pinned there that day (0.41.0 by v1.0.3, against the 715cee5b both agents run).
+#
 # --no-enable because `--enable` makes Hermes write plugins.enabled into
 # config.yaml, and config.yaml is this role's to write: the next run would
 # erase it. A memory provider does not need that entry — naming it in
@@ -45,6 +49,7 @@
     cmd: >-
       {{ hermes_home }}/.local/bin/hermes plugins install
       {{ hermes_memory_provider }} --yes-deps --no-enable
+      {{ ('--ref ' ~ hermes_memory_plugin_ref) if hermes_memory_plugin_ref | length > 0 else '' }}
     stdin: ""
   become: true
   become_user: "{{ hermes_user }}"

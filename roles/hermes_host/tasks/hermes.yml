@@ -9,6 +9,36 @@
   become: true
   become_user: "{{ hermes_user }}"
 
+# The install above runs once and never upgrades, and `hermes update` / Slack
+# `/update` would move the checkout to the latest release, not to a version
+# chosen here. So every run asserts the checkout is at the agent's
+# hermes_version and stops if it is not: a deploy never pairs this role's
+# config with code it was not written for. Moving the version is an upgrade
+# of its own (hermes-upgrade-1.0.3.md).
+- name: Read the Hermes version the checkout is at.
+  ansible.builtin.command:
+    cmd: git -C {{ hermes_home }}/.hermes/hermes-agent describe --tags --exact-match
+  register: hermes_checkout_version
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Stop unless the checkout is at hermes_version.
+  ansible.builtin.assert:
+    that:
+      - hermes_checkout_version.rc == 0
+      - hermes_checkout_version.stdout | trim == hermes_version
+    fail_msg: >-
+      {{ hermes_agent }}'s Hermes checkout is at
+      '{{ hermes_checkout_version.stdout | default('') | trim or hermes_checkout_version.stderr | default('') | trim }}',
+      not {{ hermes_version }}. Either someone ran `hermes update` / `/update`
+      (restore or re-pin it), or hermes_version in hermes.config.yml is not
+      what you meant to deploy. On a fresh install, the installer took the
+      latest release: pin it to {{ hermes_version }} first.
+    quiet: true
+
 - name: Ensure Hermes home exists.
   ansible.builtin.file:
     path: "{{ hermes_home }}/.hermes"

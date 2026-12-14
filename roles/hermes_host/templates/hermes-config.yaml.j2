@@ -26,7 +26,8 @@ agent:
 {% if hermes_platform_toolsets | length > 0 %}
 # Allow-list: the toolsets a run on that platform may draw from. It is the
 # first of two layers -- agent.disabled_toolsets above is subtracted LAST
-# (hermes_cli/tools_config.py, _get_platform_tools) and so wins over anything
+# (tools/toolsets.py _get_platform_tools since v1.0; hermes_cli/tools_config.py
+# before) and so wins over anything
 # named here; the two cannot disagree in the agent's favour.
 #
 # A platform with NO row falls back to its hermes-<platform> composite, which
@@ -58,6 +59,32 @@ terminal:
 {% endif %}
 {% endif %}
 
+# --- Hermes does not change itself -----------------------------------------
+# Code, plugins and this file change only through this role. Every key below
+# exists, with the opposite default where it matters, from v0.23.4 on.
+#
+# allow_lazy_installs: false stops Hermes fetching anything on its own. The one
+# that matters is the default-plugin pass (hermes_cli/default_plugins.py),
+# which on every gateway start and update installs and enables whatever the
+# LIVE online catalog marks default. A pinned Hermes does not pin that set, and
+# a plugin's toolsets are on for every platform unless it says otherwise --
+# Lucius's allow-list included. It also skips toolchain drift repair after an
+# update, so an upgrade installs what it needs explicitly (hermes-upgrade-1.0.3.md).
+security:
+  allow_lazy_installs: false
+
+# Passive version checks. They point at the latest release, never at our pin.
+updates:
+  check: false
+
+webapp:
+  enabled: false
+
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false
+
 {% if hermes_memory_provider | default('') | length > 0 %}
 # One external memory provider alongside the built-in MEMORY.md / USER.md.
 # A provider named here activates on its own: it is a "provider-only record"
@@ -65,13 +92,25 @@ terminal:
 memory:
   provider: {{ hermes_memory_provider }}
 
+{% endif %}
 plugins:
+  # No plugin update polling, and nothing applied (v1.0.4 turns auto_apply on).
+  auto_apply: false
+  auto_update_check_hours: 0
+  # Second layer behind allow_lazy_installs: the defaults the v1.0.3 catalog
+  # would install. Should that switch ever be on, a default listed here is never
+  # installed (Hermes would then add _default_plugins_installed to this file).
+  disabled:
+{% for p in hermes_disabled_plugins %}
+    - {{ p }}
+{% endfor %}
+{% if hermes_memory_provider | default('') | length > 0 %}
   {{ hermes_memory_plugin_settings_key }}:
 {% for key, value in (hermes_memory_store_settings | default({})) | dictsort %}
     {{ key }}: {{ value | to_json }}
 {% endfor %}
-
 {% endif %}
+
 {% if hermes_mcp_servers | length > 0 %}
 # MCP servers, hosted (url + headers) or local (command + args + env). Secrets
 # are NOT written here: ${VAR} is resolved by Hermes at connect time from
@@ -79,8 +118,8 @@ plugins:
 # because a server's env is what it is meant to get.
 #
 # For a local server the ${VAR} path is not optional, it is the only one:
-# tools/mcp_tool_config.py _build_safe_env strips what Hermes itself consumes
-# out of the child's environment, so a credential reaches a stdio server ONLY
+# _build_safe_env (tools/mcp/transport.py; tools/mcp_tool_config.py before
+# v1.0) strips what Hermes itself consumes out of the child's environment, so a credential reaches a stdio server ONLY
 # by being named in this env block. It also drops an entry whose whole value is
 # an unset ${VAR}, so a missing secret means the flag is absent rather than the
 # literal placeholder being passed through.

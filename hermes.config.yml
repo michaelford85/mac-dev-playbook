@@ -47,6 +47,9 @@ hermes_agents:
     user: hermes
     home: /Users/hermes
     account_comment: Hermes Agent
+    # Release the checkout must be at. Checked on every agent run; moving it is
+    # an upgrade (hermes-upgrade-1.0.3.md), never a side effect of a deploy.
+    hermes_version: v0.23.4
     config_version: 54
     gateway_label: com.titanmanor.hermes-gateway
     op_vault: Hermes
@@ -58,6 +61,7 @@ hermes_agents:
     disabled_toolsets:
       - computer_use
       - desktop_ui
+      - mobile_device     # Hermes Mobile plugin's toolset, should it ever load
     # Empty: no allow-list, so he keeps "Hermes's own default set, minus
     # disabled_toolsets" -- today's behaviour. The key path is settled now
     # (platform_toolsets.<platform>, see hermes-host.md), and Lucius uses it;
@@ -89,6 +93,7 @@ hermes_agents:
       - homelab/titan-manor-homelab
     memory_provider: holographic
     memory_plugin_settings_key: hermes-memory-store
+    memory_plugin_ref: 715cee5b588b2d05d7cc54a10c694bdcb66107f0
     memory_store_settings:
       # Scheduled jobs keep their state in /state, which is the whole point of
       # that mount: a file we can read without asking the agent and that a
@@ -119,6 +124,7 @@ hermes_agents:
     user: lucius
     home: /Users/lucius
     account_comment: Lucius Agent
+    hermes_version: v0.23.5
     config_version: 54
     gateway_label: com.titanmanor.lucius-gateway
     op_vault: Lucius
@@ -160,6 +166,7 @@ hermes_agents:
       - vision            # vision_analyze
       - x_search          # third-party X discovery
       - context_engine    # whatever the active context-engine plugin adds
+      - mobile_device     # Hermes Mobile plugin: phone calendar, health, location
     # ALLOW-LIST, layer one: exactly the toolsets he resolves to today, named
     # explicitly, so a toolset a future Hermes release adds is NOT his until
     # it appears here. disabled_toolsets above stays as layer two -- Hermes
@@ -226,6 +233,7 @@ hermes_agents:
     skills: []
     memory_provider: holographic
     memory_plugin_settings_key: hermes-memory-store
+    memory_plugin_ref: 715cee5b588b2d05d7cc54a10c694bdcb66107f0
     memory_store_settings:
       cron_writes: false
     # Dismissal notes (hermes-jobs/lucius/morning-brief.md) record when they
@@ -449,6 +457,15 @@ hermes_sandbox_packages: [openssh-client, curl, jq]
 hermes_container: { image: "{{ hermes_sandbox_image }}", cpu: 2, memory_mb: 2048, disk_mb: 20480 }
 
 # --- Hermes install ---
+# Default plugins (catalog `default:`) that a v1.0.x gateway start or update
+# would install and enable in every home. Rendered into plugins.disabled; the
+# config template's security.allow_lazy_installs: false is what actually stops
+# the pass. Re-check the catalog before each upgrade: the list is live.
+hermes_disabled_plugins:
+  - google
+  - hermes-mobile-app-connector
+  - qqbot
+  - weixin
 hermes_install_url: "https://hermes-agent.nousresearch.com/install.sh"
 hermes_install_flags: "--non-interactive --skip-computer-use"
 
