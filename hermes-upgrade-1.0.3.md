@@ -477,8 +477,14 @@ That can be a later tidy-up.
 ### C0. Role changes, shipped before any upgrade
 
 All in `roles/hermes_host` and `hermes.config.yml`, deployed with `--tags agent`
-per agent. The first three are safe on v0.23.4/5 today, so they go out first and
-the upgrade then changes only the code.
+per agent. They ship in two parts:
+
+- **C0a, now, on v0.23.4/5:** items 1-3, the version *check* half of 4, then 5
+  and 6. Every new key and flag exists in v0.23.4. The rendered configs resolve
+  identically on v0.23.5 and v1.0.3, and `hermes doctor` is clean on both.
+- **C0b, after the rehearsal:** the upgrade half of 4.
+
+The upgrade then changes only the code.
 
 1. **Plist.** `ProgramArguments` becomes `hermes gateway run --external-supervisor`.
 2. **config.yaml template.** New keys (merged into the existing `plugins:` and
@@ -520,9 +526,14 @@ the upgrade then changes only the code.
    would still install on the next start, so it is the weaker option.
 3. **Deny lists.** Add `mobile_device` to both agents' `disabled_toolsets`. It is
    inert today, and the rehearsal checks that an unknown name doesn't warn or fail.
-4. **Pin.** `hermes_version: v1.0.3` and `hermes_commit: 0d1146454c1f98757ec420f14ab480c29dc8367e`
-   per agent. A new task compares `git describe --tags --exact-match` with
-   the pin and does nothing when they match. When they differ, it runs only with
+4. **Pin.**
+   - **C0a.** `hermes_version` per agent, at what each runs today (v0.23.4,
+     v0.23.5). Every run asserts `git describe --tags --exact-match` against it
+     and stops on a mismatch, so a stray `hermes update` is caught at the next
+     deploy instead of being configured around.
+   - **C0b.** The upgrade sets `hermes_version: v1.0.3` and `hermes_commit:
+     0d1146454c1f98757ec420f14ab480c29dc8367e`. On a mismatch, the upgrade task
+     runs only with
    `-e hermes_allow_upgrade=true`, so an ordinary `--tags agent` run never moves
    code. The upgrade steps, as the agent user:
    - boot the gateway out
