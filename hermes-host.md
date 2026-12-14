@@ -1147,6 +1147,10 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
     and Lucius's 12-01 github-weekly circuit trip that ended in `guardrail_halt`) and 3
     as warn (release-watch's blocked commands on 11-28, 11-30 and 12-14).
   - A chat turn's lines are never pinned on a cron run.
+  - Deployed 2026-12-14 11:23 (`--tags watchdog`, Alfred; script sha256
+    `a1d2ef76cd12848d…`). A dry run of the deployed script over that morning's real
+    logs, with a scratch state file, judged the 07:45 release-watch run "completed and
+    delivered with a warning, not rerun" and the other five runs clean.
 - **What it does about a rerun-class run:** reruns the job **once per job per day**, as its agent:
   `sudo -iu <user> hermes cron run <id>`. That command is synchronous, so the watchdog
   then reads the log again for that rerun, waiting up to a minute for its delivery
