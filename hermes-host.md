@@ -845,6 +845,17 @@ the gateway restarted as designed, **72615 → 12089**. `config.yaml` (`c3d0b655
 `.env` (`23c4431b…`) did not change, both jobs are present, and Lucius stayed on 88976
 with `config.yaml` `d73cd142…`.
 
+**v1.5.0 deployed 2026-12-14** (`--tags agent,watchdog`, Alfred). It removes the
+`portainer` known-normal line: infra01 now declares portainer as a compose project
+(`portainer/portainer-ce:2.45.5`), so a running container nothing declares is a finding
+again. The deployed copy hashes to `ce60bf92bf5c3af9…`, equal to the render, and the
+gateway restarted as designed, **12089 → 49064**. `config.yaml` (`c3d0b655…`), `.env`
+(`23c4431b…`) and `SOUL.md` (`b58911c5…`) did not change, both jobs are present with
+their prompts and toolsets, and Lucius stayed on 15026. The same run deployed the
+watchdog's terminal refinement (`1973f763d475f93d…`). Since the same day both of
+Alfred's jobs carry the skill in their own `skills` field, so the scheduler loads it
+into each run's prompt without the `skills` toolset.
+
 ### Why v1.3.0 exists: a labelled inference that was still wrong
 
 Asked when infra01 last rebooted, Alfred answered "Thursday, July 23, 2026, around
