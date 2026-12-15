@@ -575,6 +575,98 @@ agent at a time (commits `26847e0`, `4ec3201`).
   job. The deny lists now include `mobile_device`.
 - **Watchdog.** The first pass after the restart (16:46:26) pushed up.
 
+**C0b, proposed 2026-12-15 after the rehearsal. Not committed or deployed.**
+
+1. **The pin is a commit plus a tag.** Each agent gets `hermes_commit`: Alfred
+   `8fc0374447…` (v0.23.4), Lucius `a428f5344f…` (v0.23.5). Every agent run reads
+   `git rev-parse HEAD` and `git tag --points-at HEAD`, and passes only when HEAD is
+   `hermes_commit` and the tags include `hermes_version`. This check passes live on
+   both agents today, and a wrong pin fails with its message.
+2. **An upgrade block, `roles/hermes_host/tasks/upgrade.yml`.** It runs only when
+   the checkout is off the pin and the run has `-e hermes_allow_upgrade=true`, and
+   never in check mode. A check run with that flag says "would upgrade" and carries
+   on, so `--diff` shows the config change. In order:
+   - **Timing guard**, on the Mini's clock: never 07:00–08:15, never Sunday 17:00
+     to Monday 08:15.
+   - **Forward-only check.** The current HEAD must carry a `v*` release tag older
+     than the target, and the target commit must have an installer checksum listed.
+   - **Stop the gateway:** `launchctl bootout`, then wait until no `gateway run`
+     process of the agent's user is left.
+   - **Backup, made by the role,** so it cannot be skipped. It goes to
+     `/var/db/hermes-upgrade-backup/<user>-<YYYYmmdd-HHMM>.tgz`, root 0700/0600,
+     with `.hermes` plus Alfred's `.hermes-state`, all while the gateway is stopped.
+     The role then verifies it: a full `tar -tzf` listing must contain
+     `config.yaml`, `cron/jobs.json` and the checkout's `.git`, and it writes
+     `.sha256`, `.list` and `.from` (the old tag and commit) beside it. This
+     replaces C1's separate manual stop, so the gateway is down once.
+   - **Run the installer from the target commit.** It is fetched from
+     `raw.githubusercontent.com/…/<commit>/scripts/install.sh` and checked against
+     `hermes_install_script_sha256`; v1.0.3's is `834210f0…`, the same file as the
+     tag's copy that was rehearsed. It runs as the agent with
+     `--non-interactive --skip-computer-use --commit <sha>`, logging to
+     `~/.hermes/logs/upgrade-<stamp>.log`.
+   - **`hermes config check`, then `hermes pm install chromium`.**
+   - **Read back** the commit and tags.
+   - **Start the gateway** with `launchctl bootstrap`, only if the pin was reached.
+     Otherwise it stays down and the run stops at the pin check.
+   - **Print** the backup's checksum and the exact rollback commands.
+
+   The rest of the agent run then writes config.yaml, the SOUL blocks, skills and
+   the plist, and ends with the **toolset guard** (every row and job against
+   `expected_toolsets`, read from the upgraded code).
+3. **The `voice` block in the template** renders when `config_version >= 58`. At
+   54, both agents' renders are byte-identical to the live files (`afa7b6fd`,
+   `50f182f4`). At 58, the diff is exactly what the migration wrote, so the first
+   deploy after the upgrade does not change config.yaml.
+4. **A fresh install passes `--commit {{ hermes_commit }}`,** so a rebuild lands
+   on the pin instead of the latest release.
+
+**The upgrade itself is then one commit per agent** in `hermes.config.yml`:
+`hermes_version: v1.0.3`, `hermes_commit: 0d1146454c1f98757ec420f14ab480c29dc8367e`,
+`config_version: 58`. `expected_toolsets` is unchanged, because the rehearsal
+resolved every row and job identically.
+
+**Commands, Alfred first.** Run from the repo on the controller, in Alfred's own
+subshell. Any sudo prompt is the Mini's.
+
+```bash
+ssh <mini> 'sudo ls -la /Users/hermes/.hermes/cron/'           # jobs before
+```
+
+```bash
+( read -rsp "Alfred token: " OP_SERVICE_ACCOUNT_TOKEN; echo; export OP_SERVICE_ACCOUNT_TOKEN
+  ansible-playbook hermes-host.yml --tags agent --check --diff -e hermes_allow_upgrade=true )
+```
+
+```bash
+( read -rsp "Alfred token: " OP_SERVICE_ACCOUNT_TOKEN; echo; export OP_SERVICE_ACCOUNT_TOKEN
+  ansible-playbook hermes-host.yml --tags agent --diff -e hermes_allow_upgrade=true )
+```
+
+```bash
+ssh <mini> 'sudo ls -la /Users/hermes/.hermes/cron/'           # jobs after
+```
+
+Lucius is the same with `-e hermes_agent=lucius`, `/Users/lucius`, and his own
+token in his own subshell, a day later. The gateway is down for about 6 to 8 minutes:
+the backup takes about 5, the installer 1.5 (rehearsal), plus the checks.
+
+**Rollback, one agent** (C5). The run prints these with the real stamp:
+
+```bash
+sudo launchctl bootout system/com.titanmanor.hermes-gateway
+sudo mv /Users/hermes/.hermes /Users/hermes/.hermes.failed-<stamp>
+sudo mv /Users/hermes/.hermes-state /Users/hermes/.hermes-state.failed-<stamp>   # Alfred only
+sudo shasum -a 256 -c /var/db/hermes-upgrade-backup/hermes-<stamp>.tgz.sha256
+sudo tar -C /Users/hermes -xzpf /var/db/hermes-upgrade-backup/hermes-<stamp>.tgz
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.titanmanor.hermes-gateway.plist
+```
+
+Then `git revert` the pin commit, and deploy `--tags agent` without the flag. The
+pin check passes against the restored checkout, and the guard reruns. For Lucius,
+use `com.titanmanor.lucius-gateway`, `/Users/lucius` and his archive, with no
+`.hermes-state`.
+
 ### C1. Backups first, before touching either agent
 
 As root on the Mini, one agent at a time, with that agent's gateway stopped so
@@ -652,6 +744,59 @@ No gateway connects to Slack. Prove:
 
 Remove the scratch user and its home afterwards.
 
+**Rehearsed 2026-12-15, 09:25–09:47, as scratch user `hrehearse` (UID 599, hidden,
+not an admin). The user and its home are deleted.** Both agents' configs were the C0a
+renders, with Slack off and every chat ID blanked, and there was no `.env`. Their
+`jobs.json` files were copied from the live ones: Alfred's in `~/.hermes`, Lucius's
+in a second home, `~/.hermes-lucius`. The path is Alfred's real one, done the way
+C0b does it:
+
+- v0.23.4 was installed by commit (`install.sh --commit 8fc03744…`, from the tag).
+- Holographic was added at `715cee5b`.
+- Then `install.sh --commit 0d114645…` at the v1.0.3 tag ran over that checkout,
+  then `hermes config check` and `hermes pm install chromium`.
+
+The upgrade itself took 90 seconds.
+
+| Check | Result |
+|---|---|
+| 1. Resolution | The toolset guard (the role's own script and code path) gave every row and job of both profiles exactly as expected, before and after, on the 0.23 and 1.0 layouts. Plugin toolset keys stayed `['a2a']`. Nothing was installed by the install, the upgrade or three gateway boots: `plugins/` held holographic only, its listing hash and `config.yaml` were the same before and after a boot, and there was no `_default_plugins_installed`. *Not done:* installing Hermes Mobile by hand to watch `mobile_device` remove it. Running that plugin's code was refused in phase 1, and its toolset name was confirmed by reading the source instead (A1). |
+| 2. Cron parsing | `hermes cron list` showed all five jobs on both versions, and both `jobs.json` files were byte-identical after the upgrade and after `cron list` (Alfred `a49e6bc2`, Lucius `55038b7c`). |
+| 3. Plugin load | On v1.0.3: "Memory provider 'holographic' registered (2 tools)" and "activated". Its dependencies survived the upgrade's dependency sync. `hermes doctor` has the same two failures on both versions, both from the scratch account (no API key, no Docker socket). The upstream npm audit warnings that 0.23.4 showed are gone. |
+| 4. Watchdog | Three runs were made with the scratch gateway up. The deployed `hermes-watchdog.py` (sha `1973f763`, same as the repo) ran with `--dry-run --no-push` against the logs v1.0.3 wrote. A failed run (local model below Hermes's 64k context minimum) was flagged "job failed", would rerun. A completed run (`qwen3-14b-64k`) was clean. No state was saved. |
+| 5. Config and listeners | Both copies were migrated 54 → 58. The diff is exactly B4: `_config_version: 58` plus `voice: voice_chat_mode: chained`, nothing else. With `--external-supervisor`, the gateway listened on one loopback ephemeral port only and stopped cleanly on TERM. |
+| 6. C0 keys on the old version | v0.23.4 under the C0 template: no warning about any new key, `plugins.disabled` or `mobile_device`, and the guard was clean. Production has run v0.23.4 and v0.23.5 with them since 2026-12-14 (C0a). With lazy installs off, the v1.0.3 installer still installed Chromium 1254 itself (beside 1248), and an explicit `hermes pm install chromium` then exited 0. |
+| C1/C5 restore | The upgraded scratch home (5.2 GB) was tarred, deleted and untarred. The hash over every non-log file was identical (`56f14aaf…`). The restored home's guard, `cron list` and `doctor` matched, and its gateway booted. The tar took several minutes, so a real backup takes the gateway down for about 5 minutes. |
+
+**Found by the rehearsal:**
+
+- **The C0a version check would have failed the upgrade.** On v1.0.3,
+  `git describe --tags --exact-match` prints `canary.20261212T203744Z-v1.0.3`,
+  because that commit also carries `rc.1-v1.0.3` and `v1.0.3`. C0b checks
+  `rev-parse HEAD == hermes_commit` and `hermes_version in tag --points-at HEAD`.
+- **`hermes cron run` needs a running gateway on both versions.** With none it
+  books "GatewayUnavailableError: service_manager_unavailable" and sends nothing.
+  The help text ("on the next scheduler tick") is stale: with a gateway up, the call
+  is synchronous on both versions (`hermes_cli/cron.py`, the `run` branch, the same
+  code). The watchdog's rerun runs while the launchd gateway is up, so it is
+  unaffected.
+- **Watchdog blind spot, already there on v0.23.5.** A run that Hermes refuses
+  before dispatch, such as one with no provider credential, logs only
+  "Job '<name>' (ID: …): BLOCKED by pre-dispatch config validation" at WARNING
+  (`cron/scheduler.py:1650`; 1679 on v0.23.5), with no "failed:" line. The watchdog
+  counts it as "still running" and pushes up. A lost API key would stop a job
+  without any alert.
+- **A fresh install of Holographic at our pin is now blocked.** Hermes's
+  install-time scan accepts a "caution" verdict only for a tree at the live
+  catalog's reviewed pin (`hermes_cli/plugins_cmd.py`, `_scan_plugin_tree`).
+  715cee5b was that pin when both agents installed it (Nov 28–29). The catalog now
+  pins 0.41.0, so `plugins install holographic --ref 715cee5b…` says "BLOCKED:
+  community source + caution verdict, 154 findings; use --force". The live agents
+  are unaffected (the task runs only when the plugin is missing), and so is the
+  upgrade. A rebuild would stop at that task. The rehearsal installed it with
+  `--force`, in the scratch user only. The tree was identical to Lucius's live one
+  except for `.hermes-catalog.json`.
+
 ### C3. Order: Alfred first
 
 - **Alfred has fewer moving parts.** He has no MCP and no OAuth, and his jobs are
@@ -674,7 +819,8 @@ Per agent:
 
 ### C4. Post-upgrade checks, per agent
 
-1. `git describe --tags --exact-match` reads `v1.0.3`. `_config_version` is 58,
+1. `git rev-parse HEAD` is `0d1146454c…` and `git tag --points-at HEAD` lists
+   `v1.0.3` (not `describe`: see C2). `_config_version` is 58,
    with the diff against the backup read.
 2. The resolver script, run live, gives every row and job exactly as in the A1
    table. `mobile_device` is absent and no new plugin toolset key appears.
