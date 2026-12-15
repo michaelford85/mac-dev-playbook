@@ -49,9 +49,9 @@ hermes_agents:
     account_comment: Hermes Agent
     # Release the checkout must be at. Checked on every agent run; moving it is
     # an upgrade (hermes-upgrade-1.0.3.md), never a side effect of a deploy.
-    hermes_version: v0.23.4
-    hermes_commit: 8fc0374447313e276f6b9a2764bfc750190c966a
-    config_version: 54
+    hermes_version: v1.0.3
+    hermes_commit: 0d1146454c1f98757ec420f14ab480c29dc8367e
+    config_version: 58
     gateway_label: com.titanmanor.hermes-gateway
     op_vault: Hermes
     op_item: Hermes Agent
