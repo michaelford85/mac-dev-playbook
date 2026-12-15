@@ -68,6 +68,29 @@ under version control.
   both read-back checks true, toolsets `["mcp-google", "no_mcp"]` and `wrap_response`
   false unchanged, all three jobs resolved as before. First check: the 2026-12-11 07:40
   brief.
+- **Commitments look back 21 days, 2026-12-15.** The section read sent mail from the
+  last 7 days only, so an open promise dropped out of the brief a week after it was
+  made: one promised on 12-07 was listed every morning to 12-14, then gone on 12-15
+  while still open. Commitments now reads the last 21 days of sent mail in both
+  accounts. A promise stays listed until its thread shows it was done, it is dismissed,
+  or it is more than 21 days old. A passed deadline, or an earlier brief having listed
+  it, does not count as done; the brief calls it overdue instead. The old "deadline
+  today or tomorrow" clause is gone, because under the new rule every open promise is
+  listed. Unread (24 hours) and Resolved (48 hours) are unchanged.
+  **Installed 2026-12-15 09:23 with `hermes cron edit --prompt`, in sync, exactly.**
+  - Tracked block: **6748 bytes, sha256 `fe17ebdc2aaf523d…`**.
+  - Rendered: **6990 bytes, sha256 `20880d9f3372fef7…`**, checksum-verified on the
+    mini before the install.
+  - Read back from `jobs.json`, the stored prompt equals the rendered text, and with
+    the lists put back to placeholders it equals the block below.
+  - `prompt` is the only field that changed in any of the three jobs. `enabled_toolsets`
+    stayed `["mcp-google", "no_mcp"]`, `wrap_response` stayed false, and the next run
+    is still 12-16 07:40. The toolset guard passed for all rows and jobs.
+  - A first install, 30 seconds earlier, had a stray `x` at the end (a shell quoting
+    slip). It was replaced before any run.
+
+  First check: the 2026-12-16 07:40 brief. Watch whether the post stays under its
+  25-line limit now that the window is three times as long.
 - **Job ID:** `a115a4a45507`, from the creation output.
 - **Schedule:** daily `40 7 * * *`, `America/Chicago`. Alfred's digest is 07:30 and
   Lucius's weather check-in is 07:35; 07:40 rather than the 07:36 first planned,
@@ -518,7 +541,7 @@ Open with one sentence summarising the day.
 
 1. Today: events from every calendar listed above, both accounts, in time order, with time, title and location, and the calendar's name in brackets when it is not that account's primary. Flag overlaps. Say plainly if the day is clear.
 2. Needs attention, in two groups. Put each group's label on a line of its own, then its items as plain bullets under it, most urgent first, one line each, with the link the tool gave you for that thread, written as a short link (see Links below). Never put a letter or a number in front of an item. An empty group gets 'Nothing today' under its label.
-   Commitments: things I promised in my SENT mail in the last 7 days with a deadline today or tomorrow, and whether a follow-up has gone out yet. Ask both accounts' sent mail: forwarding does not copy what I send, so each account's sent mail exists only in that account.
+   Commitments: every promise I made in my SENT mail in the last 21 days that is still open, with its deadline when it has one, and whether a follow-up has gone out yet. Ask both accounts' sent mail: forwarding does not copy what I send, so each account's sent mail exists only in that account, and page each one back the full 21 days as above. A promise stays listed every morning until its thread shows it was done, it is dismissed (see Dismissed items below), or it was made more than 21 days ago. Read the thread, not only my message: my own later reply or the other side's confirmation is what shows it was done. A passed deadline does not make it done, and neither does an earlier brief having listed it: say it is overdue instead.
    Unread: mail from the last 24 hours that needs a reply or an action: sender, subject, and what is needed. Skip newsletters, promotions and automated notices unless they carry a deadline or an alert about money or an account; a List-Unsubscribe, List-Id or Precedence header in the batched headers is a surer sign of one than the subject line.
 3. Resolved: threads from the last 48 hours that were answered or closed since yesterday, one line each.
 4. Next 3 days: events from the same calendars, named the same way, plus deadlines, bills or renewals mentioned in mail, with dates.
