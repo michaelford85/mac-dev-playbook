@@ -1,0 +1,219 @@
+# Moves this agent's checkout to hermes_commit. Included by hermes.yml only when
+# the checkout is not at the pin AND the run has -e hermes_allow_upgrade=true,
+# so an ordinary deploy never moves code (hermes-upgrade-1.0.3.md, C0b).
+#
+#   timing guard -> forward-only check -> gateway down -> backup, verified
+#   -> install.sh at the target commit, checksum-verified -> config check
+#   -> Chromium -> read back -> gateway up
+#
+# After the gateway stops, a failure leaves it stopped on purpose. The way back
+# is the backup this file just made (C5), not half-upgraded code running.
+
+- name: Read the Mini's clock for the timing guard.
+  ansible.builtin.command: date '+%u %H%M %Y%m%d-%H%M'
+  register: _hu_clock
+  changed_when: false
+
+# Scheduled jobs run 07:30-08:00 (Monday's release-watch 07:45 and
+# github-weekly 08:00 included), and an upgrade the night before a Monday
+# leaves no working day to notice a problem before those two run.
+- name: Refuse to upgrade inside a job window or on a Sunday night.
+  ansible.builtin.assert:
+    that:
+      - not (_hu_hhmm | int >= 700 and _hu_hhmm | int <= 815)
+      - not (_hu_dow | int == 7 and _hu_hhmm | int >= 1700)
+      - not (_hu_dow | int == 1 and _hu_hhmm | int < 700)
+    fail_msg: >-
+      Not upgrading {{ hermes_agent }} now ({{ _hu_clock.stdout }}, day 7 is
+      Sunday): never 07:00-08:15, never from Sunday 17:00 to Monday 08:15.
+    quiet: true
+  vars:
+    _hu_dow: "{{ _hu_clock.stdout.split()[0] }}"
+    _hu_hhmm: "{{ _hu_clock.stdout.split()[1] }}"
+
+- name: Name the backup and the release being left.
+  ansible.builtin.set_fact:
+    _hu_backup: "{{ hermes_upgrade_backup_dir }}/{{ hermes_user }}-{{ _hu_clock.stdout.split()[2] }}.tgz"
+    _hu_from_commit: "{{ hermes_checkout.stdout_lines[0] | default('') }}"
+    _hu_from_version: >-
+      {{ hermes_checkout.stdout_lines[1:] | select('match', '^v[0-9]') | first | default('') }}
+
+# Hermes does not support downgrades (state.db and config.yaml migrate
+# forward), and a checkout at no release tag is not a known starting point.
+- name: Refuse anything but a forward move from a release, with a known installer.
+  ansible.builtin.assert:
+    that:
+      - _hu_from_version | length > 0
+      - _hu_from_version[1:] is version(hermes_version[1:], '<')
+      - hermes_commit in hermes_install_script_sha256
+    fail_msg: >-
+      Not upgrading {{ hermes_agent }}: the checkout is at
+      '{{ _hu_from_version or _hu_from_commit }}' and the pin is
+      {{ hermes_version }} ({{ hermes_commit }}). Only a move forward from a
+      release tag is allowed, and hermes_install_script_sha256 must list the
+      target commit.
+    quiet: true
+
+- name: Say what is about to happen.
+  ansible.builtin.debug:
+    msg: >-
+      Upgrading {{ hermes_agent }} from {{ _hu_from_version }} ({{ _hu_from_commit[:12] }})
+      to {{ hermes_version }} ({{ hermes_commit[:12] }}). Gateway {{ hermes_gateway_label }}
+      goes down now; backup {{ _hu_backup }}.
+
+- name: Stop the gateway.
+  ansible.builtin.command: launchctl bootout system/{{ hermes_gateway_label }}
+  register: _hu_bootout
+  # 3 and 113: the service was not loaded, which is a stopped gateway too.
+  failed_when: _hu_bootout.rc not in [0, 3, 113]
+  changed_when: _hu_bootout.rc == 0
+  become: true
+
+- name: Wait until no gateway process of this agent is left.
+  ansible.builtin.command: pgrep -u {{ hermes_user }} -f 'gateway run'
+  register: _hu_pgrep
+  until: _hu_pgrep.rc == 1
+  retries: 30
+  delay: 2
+  changed_when: false
+  failed_when: _hu_pgrep.rc not in [0, 1]
+
+- name: Create the backup directory, root-only.
+  ansible.builtin.file:
+    path: "{{ hermes_upgrade_backup_dir }}"
+    state: directory
+    owner: root
+    group: wheel
+    mode: "0700"
+  become: true
+
+# The whole home: hermes-agent/ and tools/ too, so a restore needs no network
+# and brings back the old code at its old commit. Lucius's holds his Google
+# refresh tokens and .env, which is why the directory and file are root-only.
+- name: Back up the agent's Hermes home while its gateway is stopped.
+  ansible.builtin.command:
+    argv: "{{ ['tar', '-C', hermes_home, '-czf', _hu_backup, '.hermes']
+              + (['.hermes-state'] if hermes_state_dir | bool else []) }}"
+    creates: "{{ _hu_backup }}"
+  async: 1800
+  poll: 15
+  become: true
+
+- name: Verify the backup reads back whole, and record its checksum and commit.
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      chmod 0600 "{{ _hu_backup }}"
+      tar -tzf "{{ _hu_backup }}" > "{{ _hu_backup }}.list"
+      grep -qx '.hermes/config.yaml' "{{ _hu_backup }}.list"
+      grep -qx '.hermes/cron/jobs.json' "{{ _hu_backup }}.list"
+      grep -q '^.hermes/hermes-agent/.git/' "{{ _hu_backup }}.list"
+      shasum -a 256 "{{ _hu_backup }}" > "{{ _hu_backup }}.sha256"
+      echo "{{ _hu_from_version }} {{ _hu_from_commit }}" > "{{ _hu_backup }}.from"
+      chmod 0600 "{{ _hu_backup }}.list" "{{ _hu_backup }}.sha256" "{{ _hu_backup }}.from"
+      echo "$(wc -l < "{{ _hu_backup }}.list") entries, $(du -h "{{ _hu_backup }}" | cut -f1)"
+      cat "{{ _hu_backup }}.sha256"
+  register: _hu_backup_check
+  changed_when: true
+  become: true
+
+# Not hermes_install_url: that serves the latest release's installer. This is
+# the installer as it was at the target commit, refused unless it matches.
+- name: Fetch install.sh as it is at the target commit.
+  ansible.builtin.get_url:
+    url: "{{ hermes_repo_raw_url }}/{{ hermes_commit }}/scripts/install.sh"
+    dest: "{{ hermes_home }}/.hermes-install-{{ hermes_commit[:12] }}.sh"
+    checksum: "sha256:{{ hermes_install_script_sha256[hermes_commit] }}"
+    owner: "{{ hermes_user }}"
+    mode: "0700"
+  become: true
+
+# Over an existing checkout install.sh fetches, then checks out the commit
+# (it must be on main: scripts/install.sh, "Pinning"), syncs the dependency
+# environments, installs the toolchain it names (Chromium 1254 for 1.0.3),
+# migrates config.yaml (54 -> 58 adds voice.voice_chat_mode: chained) and
+# runs no setup and installs no service under --non-interactive.
+# security.allow_lazy_installs: false is already in config.yaml, so no default
+# plugin is installed. Rehearsed 2026-12-15 on a scratch user, v0.23.4 -> v1.0.3.
+- name: Run the installer at the target commit, as the agent.
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail &&
+      bash {{ hermes_home }}/.hermes-install-{{ hermes_commit[:12] }}.sh
+      {{ hermes_install_flags }} --commit {{ hermes_commit }} < /dev/null 2>&1
+      | tee {{ hermes_home }}/.hermes/logs/upgrade-{{ _hu_clock.stdout.split()[2] }}.log
+      | tail -25
+    executable: /bin/bash
+  environment:
+    HOME: "{{ hermes_home }}"
+  register: _hu_install
+  async: 2700
+  poll: 15
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Run Hermes's config check once, where its output can be read.
+  ansible.builtin.command: "{{ hermes_home }}/.local/bin/hermes config check"
+  environment:
+    HOME: "{{ hermes_home }}"
+  register: _hu_config_check
+  changed_when: false
+  become: true
+  become_user: "{{ hermes_user }}"
+
+# allow_lazy_installs: false also stops Hermes repairing toolchain drift by
+# itself, so Chromium is asked for by name. A no-op when install.sh already
+# put the target's version in place (it did in the rehearsal).
+- name: Install the Chromium version the target names.
+  ansible.builtin.command: "{{ hermes_home }}/.local/bin/hermes pm install chromium"
+  environment:
+    HOME: "{{ hermes_home }}"
+  register: _hu_chromium
+  changed_when: false
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Remove the fetched installer.
+  ansible.builtin.file:
+    path: "{{ hermes_home }}/.hermes-install-{{ hermes_commit[:12] }}.sh"
+    state: absent
+  become: true
+
+- name: Read the commit and release tags the checkout is at now.
+  ansible.builtin.shell:
+    cmd: |
+      git -C {{ hermes_home }}/.hermes/hermes-agent rev-parse HEAD
+      git -C {{ hermes_home }}/.hermes/hermes-agent tag --points-at HEAD
+  register: hermes_checkout
+  changed_when: false
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Record whether the checkout reached the pin.
+  ansible.builtin.set_fact:
+    _hermes_at_pin: >-
+      {{ hermes_checkout.stdout_lines[0] | default('') == hermes_commit
+         and hermes_version in hermes_checkout.stdout_lines[1:] }}
+
+# Still down if the pin was not reached: the assert in hermes.yml stops the
+# run, and the fix is the backup.
+- name: Start the gateway again.
+  ansible.builtin.command: launchctl bootstrap system /Library/LaunchDaemons/{{ hermes_gateway_label }}.plist
+  when: _hermes_at_pin | bool
+  changed_when: true
+  become: true
+
+- name: Report the upgrade and the way back.
+  ansible.builtin.debug:
+    msg:
+      - "{{ hermes_agent }}: {{ _hu_from_version }} -> {{ hermes_checkout.stdout_lines[1:] | join(' ') }} ({{ hermes_checkout.stdout_lines[0] | default('') }})"
+      - "backup: {{ _hu_backup_check.stdout_lines | join(' | ') }}"
+      - "installer: {{ _hu_install.stdout_lines[-3:] | default([]) | join(' | ') }}"
+      - "config check: {{ _hu_config_check.stdout_lines[-3:] | default([]) | join(' | ') }}"
+      - "chromium: {{ _hu_chromium.stdout_lines[-1:] | default([]) | join(' ') }}"
+      - >-
+        Rollback (C5): sudo launchctl bootout system/{{ hermes_gateway_label }};
+        sudo mv {{ hermes_home }}/.hermes {{ hermes_home }}/.hermes.failed-{{ _hu_clock.stdout.split()[2] }};
+        {{ ('sudo mv ' ~ hermes_home ~ '/.hermes-state ' ~ hermes_home ~ '/.hermes-state.failed-' ~ _hu_clock.stdout.split()[2] ~ '; ') if hermes_state_dir | bool else '' }}sudo tar -C {{ hermes_home }} -xzpf {{ _hu_backup }};
+        sudo launchctl bootstrap system /Library/LaunchDaemons/{{ hermes_gateway_label }}.plist;
+        then git revert the pin commit and deploy --tags agent.

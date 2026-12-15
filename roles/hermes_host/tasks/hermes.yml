@@ -2,42 +2,75 @@
 - name: Install Hermes Agent as the agent's own user.
   ansible.builtin.shell: >-
     set -o pipefail &&
-    curl -fsSL {{ hermes_install_url }} | bash -s -- {{ hermes_install_flags }}
+    curl -fsSL {{ hermes_install_url }} | bash -s -- {{ hermes_install_flags }} --commit {{ hermes_commit }}
   args:
     executable: /bin/bash
     creates: "{{ hermes_home }}/.local/bin/hermes"
   become: true
   become_user: "{{ hermes_user }}"
 
-# The install above runs once and never upgrades, and `hermes update` / Slack
-# `/update` would move the checkout to the latest release, not to a version
-# chosen here. So every run asserts the checkout is at the agent's
-# hermes_version and stops if it is not: a deploy never pairs this role's
-# config with code it was not written for. Moving the version is an upgrade
-# of its own (hermes-upgrade-1.0.3.md).
-- name: Read the Hermes version the checkout is at.
-  ansible.builtin.command:
-    cmd: git -C {{ hermes_home }}/.hermes/hermes-agent describe --tags --exact-match
-  register: hermes_checkout_version
+# The install above runs once, and `hermes update` / Slack `/update` would
+# move the checkout to the latest release, not to a version chosen here. So
+# every run checks the checkout is at the agent's pin, hermes_commit carrying
+# the tag hermes_version, and stops if it is not: a deploy never pairs this
+# role's config with code it was not written for.
+#
+# Commit and tag list, not `git describe --tags --exact-match`: a release
+# commit carries several tags (v1.0.3 also has canary.20261212T203744Z-v1.0.3
+# and rc.1-v1.0.3) and describe printed the canary one in the rehearsal.
+- name: Read the commit and release tags the checkout is at.
+  ansible.builtin.shell:
+    cmd: |
+      git -C {{ hermes_home }}/.hermes/hermes-agent rev-parse HEAD
+      git -C {{ hermes_home }}/.hermes/hermes-agent tag --points-at HEAD
+  register: hermes_checkout
   changed_when: false
   failed_when: false
   check_mode: false
   become: true
   become_user: "{{ hermes_user }}"
 
-- name: Stop unless the checkout is at hermes_version.
+- name: Record whether the checkout is at the pin.
+  ansible.builtin.set_fact:
+    _hermes_at_pin: >-
+      {{ hermes_checkout.rc == 0
+         and hermes_checkout.stdout_lines[0] | default('') == hermes_commit
+         and hermes_version in hermes_checkout.stdout_lines[1:] }}
+
+# Moving the pin is an upgrade of its own: only with -e hermes_allow_upgrade=true,
+# never in check mode (hermes-upgrade-1.0.3.md, C0b).
+- name: Upgrade Hermes to the pin.
+  ansible.builtin.include_tasks: upgrade.yml
+  when:
+    - not _hermes_at_pin | bool
+    - hermes_allow_upgrade | default(false) | bool
+    - not ansible_check_mode
+
+# A check run of an upgrade carries on, so its --diff shows what the upgrade
+# run will write (config_version 58 and the voice block).
+- name: Say what an upgrade run would do.
+  ansible.builtin.debug:
+    msg: >-
+      Check mode: the real run would upgrade {{ hermes_agent }} from
+      '{{ hermes_checkout.stdout_lines | default([]) | join(' ') }}' to
+      {{ hermes_version }} ({{ hermes_commit }}) via upgrade.yml.
+  when:
+    - not _hermes_at_pin | bool
+    - hermes_allow_upgrade | default(false) | bool
+    - ansible_check_mode
+
+- name: Stop unless the checkout is at the pin.
   ansible.builtin.assert:
-    that:
-      - hermes_checkout_version.rc == 0
-      - hermes_checkout_version.stdout | trim == hermes_version
+    that: _hermes_at_pin | bool
     fail_msg: >-
       {{ hermes_agent }}'s Hermes checkout is at
-      '{{ hermes_checkout_version.stdout | default('') | trim or hermes_checkout_version.stderr | default('') | trim }}',
-      not {{ hermes_version }}. Either someone ran `hermes update` / `/update`
-      (restore or re-pin it), or hermes_version in hermes.config.yml is not
-      what you meant to deploy. On a fresh install, the installer took the
-      latest release: pin it to {{ hermes_version }} first.
+      '{{ hermes_checkout.stdout_lines | default([]) | join(' ') or hermes_checkout.stderr | default('') | trim }}',
+      not {{ hermes_version }} ({{ hermes_commit }}). If this is the upgrade
+      you meant, rerun with -e hermes_allow_upgrade=true. Otherwise someone ran
+      `hermes update` / `/update`: restore it from its backup, or set the pin
+      to what you meant to deploy.
     quiet: true
+  when: not (hermes_allow_upgrade | default(false) | bool and ansible_check_mode)
 
 - name: Ensure Hermes home exists.
   ansible.builtin.file:

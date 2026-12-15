@@ -184,3 +184,7 @@ onboarding:
 
 # Schema version written by `hermes doctor --fix`; bump if doctor reports it outdated.
 _config_version: {{ hermes_config_version }}
+{% if hermes_config_version | int >= 58 %}
+voice:
+  voice_chat_mode: chained
+{% endif %}

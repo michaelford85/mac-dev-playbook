@@ -50,6 +50,7 @@ hermes_agents:
     # Release the checkout must be at. Checked on every agent run; moving it is
     # an upgrade (hermes-upgrade-1.0.3.md), never a side effect of a deploy.
     hermes_version: v0.23.4
+    hermes_commit: 8fc0374447313e276f6b9a2764bfc750190c966a
     config_version: 54
     gateway_label: com.titanmanor.hermes-gateway
     op_vault: Hermes
@@ -139,6 +140,7 @@ hermes_agents:
     home: /Users/lucius
     account_comment: Lucius Agent
     hermes_version: v0.23.5
+    hermes_commit: a428f5344f777ccafe389c79d5b09384abef1437
     config_version: 54
     gateway_label: com.titanmanor.lucius-gateway
     op_vault: Lucius
@@ -494,6 +496,14 @@ hermes_disabled_plugins:
   - weixin
 hermes_install_url: "https://hermes-agent.nousresearch.com/install.sh"
 hermes_install_flags: "--non-interactive --skip-computer-use"
+# Upgrades only (roles/hermes_host/tasks/upgrade.yml): install.sh is fetched
+# from the target commit, not from hermes_install_url, and refused unless its
+# sha256 is listed here for that commit.
+hermes_repo_raw_url: "https://raw.githubusercontent.com/NousResearch/hermes-agent"
+hermes_install_script_sha256:
+  0d1146454c1f98757ec420f14ab480c29dc8367e: 834210f073bf44b46d7831cb909287a5582de9dcad322c76e8fd7a70339faa39   # v1.0.3
+# Root-only, one .tgz per upgrade with .sha256, .list and .from beside it.
+hermes_upgrade_backup_dir: /var/db/hermes-upgrade-backup
 
 # --- Secrets (1Password) ---
 # Each agent has its own vault and item (op_vault / op_item above), read by its
