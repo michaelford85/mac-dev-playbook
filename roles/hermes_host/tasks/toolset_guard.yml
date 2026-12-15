@@ -1,0 +1,61 @@
+# Toolset guard. Runs last in every agent run: Hermes's own resolver, run from
+# the agent's own checkout against its live config.yaml and jobs.json, must
+# give exactly the lists in expected_toolsets (hermes.config.yml) for every
+# platform row and every cron job. A toolset gained (a new core toolset, a
+# plugin's toolset), a toolset lost, a job added or a job gone fails the run.
+#
+# Read-only. In check mode it reports differences without failing, because
+# the live config.yaml is then still the old one.
+
+- name: Resolve every platform row and cron job with Hermes's own code.
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      # ~/.local/bin/hermes execs the checkout's launcher, which execs the
+      # bundled Python. Follow both, so a new Python after an upgrade is found.
+      launcher=$(awk '$1 == "exec" { print $2; exit }' "$HOME/.local/bin/hermes")
+      python=$(awk '$1 == "exec" { print $2; exit }' "$launcher")
+      test -x "$python"
+      cd /tmp
+      exec "$python" -I - "$HERMES_HOME/hermes-agent" "$HERMES_HOME/cron/jobs.json"
+    stdin: "{{ lookup('ansible.builtin.file', 'hermes-toolset-guard.py') }}"
+  environment:
+    HOME: "{{ hermes_home }}"
+    HERMES_HOME: "{{ hermes_home }}/.hermes"
+    HERMES_TOOLSET_EXPECTED: "{{ hermes_expected_toolsets | to_json }}"
+  register: _toolset_guard_run
+  changed_when: false
+  failed_when: >-
+    _toolset_guard_run.rc != 0 or
+    (_toolset_guard_run.stdout_lines | select('match', '^TOOLSET_GUARD_JSON ') | list | length) != 1
+  check_mode: false
+  become: true
+  become_user: "{{ hermes_user }}"
+
+- name: Read the guard's result.
+  ansible.builtin.set_fact:
+    _toolset_guard: >-
+      {{ (_toolset_guard_run.stdout_lines | select('match', '^TOOLSET_GUARD_JSON ') | first)
+         | regex_replace('^TOOLSET_GUARD_JSON ', '') | from_json }}
+
+- name: Show what each row and job resolves to.
+  ansible.builtin.debug:
+    msg:
+      - "agent={{ hermes_agent }}  hermes layout {{ _toolset_guard.layout }}"
+      - "plugin toolsets Hermes knows: {{ _toolset_guard.plugin_toolset_keys }}"
+      - "rows: {{ _toolset_guard.rows }}"
+      - "jobs: {{ _toolset_guard.jobs }}"
+      - "resolver warnings: {{ _toolset_guard.warnings }}"
+      - "differences: {{ _toolset_guard.problems if _toolset_guard.problems else 'none' }}"
+
+- name: Stop unless every row and job resolves to its expected list.
+  ansible.builtin.assert:
+    that: _toolset_guard.problems | length == 0
+    quiet: true
+    fail_msg: >-
+      {{ hermes_agent }}: Hermes's resolver no longer gives expected_toolsets
+      (hermes.config.yml): {{ _toolset_guard.problems | join('; ') }}.
+      The agent is deployed and running with these lists NOW. If the change is
+      intended, update expected_toolsets in the same commit; if not, fix
+      config.yaml, the job, or the plugin that brought it in.
+  when: not ansible_check_mode

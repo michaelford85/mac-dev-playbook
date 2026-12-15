@@ -69,6 +69,20 @@ hermes_agents:
     # homelab, and a list naming terminal/file/browser/delegation/code_execution
     # would have to be widened again for every tool he is meant to gain.
     platform_toolsets: {}
+    # What Hermes's own resolver must give, checked at the end of every agent
+    # run (roles/hermes_host/tasks/toolset_guard.yml); any difference fails it.
+    # These are RESOLVED names, after Hermes's merges and deny lists, not what
+    # config.yaml says. A job added, removed or renamed means editing this list
+    # in the same commit as its hermes-jobs/ file.
+    expected_toolsets:
+      platforms:
+        slack: &alfred_resolved_toolsets
+          [browser, clarify, code_execution, connections, cronjob, delegation, file,
+           image_gen, memory, session_search, skills, terminal, todo, tts, vision, web]
+        cron: *alfred_resolved_toolsets
+      jobs:
+        morning-digest: [terminal]
+        release-watch: [terminal, web]
     terminal_backend: docker
     sandbox: true
     ollama: true
@@ -216,6 +230,18 @@ hermes_agents:
                            # added later cannot ride in on the default
                            # "no server named -> enable them all" merge.
       cron: *lucius_allowed_toolsets
+    # Checked at the end of every agent run (toolset_guard.yml). Resolved
+    # names: the rows give `github` for the `mcp-github` entry above, and every
+    # job carries `no_mcp` so only the servers it names are added.
+    expected_toolsets:
+      platforms:
+        slack: &lucius_resolved_toolsets
+          [clarify, github, memory, session_search, skills, todo, web]
+        cron: *lucius_resolved_toolsets
+      jobs:
+        morning-check: [web]
+        github-weekly: [mcp-github, web]
+        morning-brief: [mcp-google]
     # No terminal: block at all in his config.yaml. `local` is Hermes's default
     # backend, so leaving the block out is not by itself a restriction -- the
     # restriction is that the terminal TOOLSET is disabled above, and that no

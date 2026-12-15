@@ -18,6 +18,8 @@ hermes_account_comment: "{{ _hermes_a.account_comment }}"
 hermes_config_version: "{{ _hermes_a.config_version }}"
 # The Hermes release this agent's checkout must be at (`git describe --tags`).
 hermes_version: "{{ _hermes_a.hermes_version }}"
+# What Hermes's resolver must give each platform row and cron job (toolset_guard.yml).
+hermes_expected_toolsets: "{{ _hermes_a.expected_toolsets | default({}) }}"
 hermes_gateway_label: "{{ _hermes_a.gateway_label }}"
 
 hermes_op_vault: "{{ _hermes_a.op_vault }}"

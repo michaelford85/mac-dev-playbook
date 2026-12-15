@@ -67,6 +67,12 @@
   ansible.builtin.import_tasks: knowledge.yml
   tags: ['hermes', 'agent', 'knowledge']
 
+# Last of the agent stages: config.yaml, the gateway and the memory plugin are
+# all in place, so this sees what the running agent sees. Read-only.
+- name: Toolset guard, every row and cron job against expected_toolsets.
+  ansible.builtin.import_tasks: toolset_guard.yml
+  tags: ['hermes', 'agent', 'google', 'knowledge', 'toolset-guard']
+
 # Host-level, outside every agent, but deployed only in the run of the agent
 # whose vault holds its push URL (hermes_watchdog.deploy_with).
 - name: Job watchdog for every agent's cron runs.
