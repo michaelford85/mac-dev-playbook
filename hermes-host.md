@@ -1787,6 +1787,58 @@ ansible-playbook hermes-host.yml --tags agent,ssh   # needs the token
 Do not dry-run the whole play with `--check`. In check mode the `hermes` user is not
 created, so every later task that runs as `hermes` fails.
 
+### Holographic on a rebuild
+
+A rebuilt agent stops at "Stop unless the memory provider plugin is installed."
+That is intended, and this is the manual step it points to.
+
+**Why it stops.** The role installs Holographic at the commit in `memory_plugin_ref`
+(`hermes.config.yml`), without `--force`. Hermes's install-time scan finds "caution"
+patterns in that tree (154 at `715cee5b`). It accepts that verdict without asking
+only when the tree is at the live catalog's reviewed pin. Our commit was that pin
+when both agents installed it (Nov 28–29). The live catalog has pinned 0.41.0 since
+mid-December, on every Hermes version, so the install says "BLOCKED: community source + caution verdict … use --force". The
+role does not pass `--force`, because the flag would accept whatever any later scan
+found, unread.
+
+**When it does not stop.** An agent that already has the plugin skips the install.
+An agent restored from an upgrade backup (`/var/db/hermes-upgrade-backup/`) gets
+the plugin back from the tarball. Neither needs this step.
+
+**The step.** Take the agent's user and gateway label from this table, and the ref
+from `memory_plugin_ref`:
+
+| Agent | User | Gateway label |
+| --- | --- | --- |
+| Alfred | `hermes` | `com.titanmanor.hermes-gateway` |
+| Lucius | `lucius` | `com.titanmanor.lucius-gateway` |
+
+1. Read the scan report in the failed task's output. The verdict must be
+   **caution**, never **dangerous** (dangerous blocks even with `--force`). The
+   finding count should match the 154 above. If either differs, stop: the tree is
+   not the one that was reviewed.
+2. Install it as the agent, with the same flags the role uses plus `--force`:
+   ```bash
+   sudo -iu hermes hermes plugins install holographic --ref <memory_plugin_ref> --yes-deps --no-enable --force < /dev/null
+   ```
+3. Compare the result with a copy you trust: the other agent's live copy, or the
+   one in an upgrade backup. Nothing but `.hermes-catalog.json` may differ:
+   ```bash
+   sudo diff -r -x .hermes-catalog.json /Users/hermes/.hermes/plugins/holographic /Users/lucius/.hermes/plugins/holographic
+   sudo -iu hermes hermes plugins list --plain --no-bundled   # holographic at catalog:community@<first 8 of the ref>
+   ```
+4. Restart the gateway. It started earlier in the run, before the plugin existed:
+   ```bash
+   sudo launchctl kickstart -k system/com.titanmanor.hermes-gateway
+   ```
+5. Rerun the agent's `--tags agent` deploy (its own subshell, its own token). It now
+   finds the plugin and skips the install. The next job run logs "Memory provider
+   'holographic' activated" in `~/.hermes/logs/agent.log`.
+
+If you move `memory_plugin_ref` to the catalog's current pin instead, the install
+passes without `--force`. That is a plugin upgrade, though: test it the way C2 in
+`hermes-upgrade-1.0.3.md` tested Hermes, not on a rebuild day.
+
 ---
 
 ## Checking It

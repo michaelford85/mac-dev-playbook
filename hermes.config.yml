@@ -108,6 +108,9 @@ hermes_agents:
       - homelab/titan-manor-homelab
     memory_provider: holographic
     memory_plugin_settings_key: hermes-memory-store
+    # Installed without --force. The catalog's reviewed pin has moved past this
+    # commit, so a rebuild stops at the plugin check: hermes-host.md,
+    # "Holographic on a rebuild".
     memory_plugin_ref: 715cee5b588b2d05d7cc54a10c694bdcb66107f0
     memory_store_settings:
       # Scheduled jobs keep their state in /state, which is the whole point of

@@ -796,6 +796,9 @@ The upgrade itself took 90 seconds.
   upgrade. A rebuild would stop at that task. The rehearsal installed it with
   `--force`, in the scratch user only. The tree was identical to Lucius's live one
   except for `.hermes-catalog.json`.
+  **Decided 2026-12-16:** a rebuild keeps failing loudly. The role checks the
+  plugin list after the install and stops with the reason, and the reviewed
+  `--force` is a manual step ("Holographic on a rebuild" in `hermes-host.md`).
 
 ### C3. Order: Alfred first
 

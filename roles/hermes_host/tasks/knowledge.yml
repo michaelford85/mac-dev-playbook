@@ -44,6 +44,16 @@
 # config.yaml, and config.yaml is this role's to write: the next run would
 # erase it. A memory provider does not need that entry — naming it in
 # memory.provider makes it a "provider-only record", which is how it loads.
+#
+# No --force, on purpose. Hermes's install-time scan accepts a "caution"
+# verdict without a prompt only for a tree at the LIVE catalog's reviewed pin.
+# Once the catalog moves past memory_plugin_ref (it pins 0.41.0 since
+# mid-December, against our 715cee5b), this install is refused ("community source + caution
+# verdict ... use --force"), so a rebuild stops here. That is the intended
+# outcome: --force would also accept whatever a future scan finds, so the
+# override stays a reviewed manual step ("Holographic on a rebuild" in
+# hermes-host.md). The result is judged by listing the plugins again below,
+# not by the exit code alone, so a refusal cannot pass as an install.
 - name: Install the memory provider plugin.
   ansible.builtin.command:
     cmd: >-
@@ -51,6 +61,7 @@
       {{ hermes_memory_provider }} --yes-deps --no-enable
       {{ ('--ref ' ~ hermes_memory_plugin_ref) if hermes_memory_plugin_ref | length > 0 else '' }}
     stdin: ""
+  register: hermes_plugin_install
   become: true
   become_user: "{{ hermes_user }}"
   environment:
@@ -60,8 +71,43 @@
     - hermes_memory_provider not in (hermes_plugins_list.stdout | default(''))
   async: 300
   poll: 10
+  failed_when: false
   changed_when: true
   notify: Restart hermes gateway
+
+- name: List the plugins again after the install.
+  ansible.builtin.command:
+    cmd: "{{ hermes_home }}/.local/bin/hermes plugins list"
+    stdin: ""
+  register: hermes_plugins_after
+  changed_when: false
+  failed_when: false
+  become: true
+  become_user: "{{ hermes_user }}"
+  environment:
+    HOME: "{{ hermes_home }}"
+  when:
+    - hermes_plugin_install is not skipped
+    - not ansible_check_mode
+
+- name: Stop unless the memory provider plugin is installed.
+  ansible.builtin.assert:
+    that:
+      - hermes_plugin_install.rc | default(1) == 0
+      - hermes_memory_provider in (hermes_plugins_after.stdout | default(''))
+    quiet: true
+    fail_msg: >-
+      {{ hermes_memory_provider }} at {{ hermes_memory_plugin_ref | default('', true) or 'the catalog pin' }}
+      did not install for {{ hermes_agent }} (rc {{ hermes_plugin_install.rc | default('none') }}).
+      Hermes said: {{ ((hermes_plugin_install.stdout_lines | default([])) + (hermes_plugin_install.stderr_lines | default([])))
+      | select('search', 'BLOCKED|blocked|refused|[Ee]rror') | map('trim') | first | default('no reason printed', true) }}.
+      The agent's config already names this provider, so its gateway is running without it.
+      If the scan refused our pinned commit because the catalog has moved on, follow
+      "Holographic on a rebuild" in hermes-host.md: review, install it by hand as
+      {{ hermes_user }} with --force at the same --ref, restart the gateway, and rerun --tags agent.
+  when:
+    - hermes_plugin_install is not skipped
+    - not ansible_check_mode
 
 # --- Skills ----------------------------------------------------------------
 # Skills live under a CATEGORY directory: skills/<category>/<skill>/SKILL.md,
