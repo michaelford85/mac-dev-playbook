@@ -18,6 +18,15 @@ sorts each one into a class:
            tripped and the model worked around it, or the terminal check timed
            out and later terminal calls succeeded anyway
   undelivered  the run completed but no "delivered to" line followed it
+  blocked_config  Hermes refused the run before dispatch ("BLOCKED by
+           pre-dispatch config validation", e.g. no provider credential): no
+           LLM call, no "completed" or "failed" line, only that WARNING
+  blocked_prompt  Hermes's cron prompt-injection scanner refused the assembled
+           prompt ("blocked by prompt-injection scanner"). This happens before
+           "Running job" is logged, so that one WARNING is the whole run
+  blocked_yaml  Hermes refused the run because the agent's config.yaml does
+           not parse ("Job '<id>': refusing to run"). Also before "Running
+           job", and the line names the job by ID only
   clean    none of the above
 
 "Completed and delivered" means both scheduler lines for the run: "Job '<name>'
@@ -29,11 +38,16 @@ A rerun-class job is rerun ONCE per day, as its agent, with `hermes cron run`
 (which is synchronous), and the log is read again for that rerun. A warn-class
 run is never rerun: its post went out, and a rerun posts a second one. An
 undelivered run is not rerun either (Hermes itself declines to resend when a
-send may have landed); it is reported as a failure. The result goes to an Uptime
-Kuma push monitor, which takes only up or down: up with a short summary that
-carries the day's warnings, or down while any failure is open. A failure stays
-open (down on every pass) until that job next completes and delivers, scheduled
-or by hand, or until the day ends.
+send may have landed); it is reported as a failure. Nor is a blocked_config,
+blocked_prompt or blocked_yaml run: a rerun would be refused the same way (and
+a scanner trip may be hostile content). Each is reported as a failure with Hermes's reason.
+Hermes may post its own notice of the block (for blocked_config, the first time
+only), and that notice's "delivered to" line does not count as a delivery.
+
+The result goes to an Uptime Kuma push monitor, which takes only up or down:
+up with a short summary that carries the day's warnings, or down while any
+failure is open. A failure stays open (down on every pass) until that job next
+completes and delivers, scheduled or by hand, or until the day ends.
 
 Never writes to the agents' files. Python 3.9 (the Command Line Tools'
 /usr/bin/python3), standard library only. No secrets in this file: the push
@@ -59,6 +73,22 @@ START = re.compile(r"^Running job '(?P<name>.*)' \(ID: (?P<id>[0-9a-f]+)\)$")
 TURN = re.compile(r"^conversation turn: session=(?P<sess>\S+) .*\bplatform=cron\b")
 END_OK = re.compile(r"^Job '(?P<name>.*)' completed successfully$")
 END_FAIL = re.compile(r"^Job '(?P<name>.*)' failed: ")
+# _blocked_config_result in Hermes cron/scheduler.py: the run ends here, before the agent is built.
+# The separator is an em dash; \S{1,3} also takes it as the U+FFFD triple a non-UTF-8 locale reads.
+BLOCKED_CONFIG = re.compile(
+    r"^Job '(?P<name>.*)' \(ID: (?P<id>[0-9a-f]+)\): BLOCKED by pre-dispatch config validation"
+    r" \S{1,3} (?P<detail>.*?)(?: \(no LLM call was made\))?$")
+# _prepare_job_prompt in Hermes cron/scheduler.py: logged before "Running job", so it opens and ends a run.
+BLOCKED_PROMPT = re.compile(
+    r"^Job '(?P<name>.*)' \(ID: (?P<id>[0-9a-f]+)\): blocked by prompt-injection scanner"
+    r" \S{1,3} (?P<detail>.*)$")
+# _prepare_job_prompt again: config.yaml does not parse. cron/scheduler_prompt.py logs an "unsafe
+# provider/base_url pair" refusal through the same logger, but after "Running job" and followed by
+# "failed:", so that one is left to END_FAIL.
+CONFIG_REFUSED = re.compile(
+    r"^Job '(?P<id>[0-9a-f]+)': refusing to run \S{1,3} (?!unsafe provider/base_url pair)(?P<detail>.*)$")
+# The InvalidUserConfigError text: where the error is and the parser's own words; the rest is advice.
+CONFIG_ERROR = re.compile(r"has a formatting error(?: at (?P<where>[^.]+))?\..*?(?:Details: (?P<details>.*))?$")
 DELIVERED = re.compile(r"^Job '(?P<id>[0-9a-f]+)': delivered to ")
 DELIVERY_ERR = re.compile(r"^Job '(?P<id>[0-9a-f]+)': (?P<detail>delivery (?:error|warning): .*)")
 TURN_END = re.compile(r"^Turn ended: reason=(?P<reason>[a-z_]+)")
@@ -144,11 +174,14 @@ def read_lines(logs_dir, since):
 def build_runs(rows):
     """Cron runs found in `rows`, each with the markers attributed to it.
 
-    A run starts at "Running job" and ends at "completed successfully" or
-    "failed". Lines tagged with a session belong to the run bound to that
-    session (bound by its platform=cron turn line). Untagged marker lines, such
-    as the terminal check that runs before the turn starts, belong to every run
-    open at that moment."""
+    A run starts at "Running job" and ends at "completed successfully",
+    "failed" or "BLOCKED by pre-dispatch config validation" (that last one
+    matched by job ID). A "blocked by prompt-injection scanner" line, which
+    comes before any "Running job", is a run on its own, and so is a "refusing
+    to run" line for an unparseable config.yaml. Lines tagged with a
+    session belong to the run bound to that session (bound by its platform=cron
+    turn line). Untagged marker lines, such as the terminal check that runs
+    before the turn starts, belong to every run open at that moment."""
     runs, open_runs, by_sess = [], [], {}
     for ts, level, sess, logger, msg in rows:
         if logger == "cron.scheduler":
@@ -156,7 +189,7 @@ def build_runs(rows):
             if m:
                 r = {"name": m.group("name"), "id": m.group("id"), "start": ts, "end": None,
                      "outcome": None, "session": None, "flags": [], "turn_end": None,
-                     "delivered": None, "delivery_error": None, "terminal_ok": []}
+                     "delivered": None, "delivery_error": None, "terminal_ok": [], "blocked": None}
                 runs.append(r)
                 open_runs.append(r)
                 continue
@@ -168,6 +201,36 @@ def build_runs(rows):
                         r["outcome"] = "ok" if msg.endswith("completed successfully") else "failed"
                         open_runs.remove(r)
                         break
+                continue
+            m = BLOCKED_CONFIG.match(msg)
+            if m:
+                for r in reversed(open_runs):
+                    if r["id"] == m.group("id"):
+                        r["end"] = ts
+                        r["outcome"] = "blocked_config"
+                        r["blocked"] = m.group("detail")[:160]
+                        open_runs.remove(r)
+                        break
+                continue
+            m = BLOCKED_PROMPT.match(msg)
+            if m:
+                runs.append({"name": m.group("name"), "id": m.group("id"), "start": ts, "end": ts,
+                             "outcome": "blocked_prompt", "session": None, "flags": [], "turn_end": None,
+                             "delivered": None, "delivery_error": None, "terminal_ok": [],
+                             "blocked": m.group("detail")[:160]})
+                continue
+            m = CONFIG_REFUSED.match(msg)
+            if m:
+                detail = m.group("detail")
+                e = CONFIG_ERROR.search(detail)
+                if e:
+                    detail = "formatting error" + (" at " + e.group("where") if e.group("where") else "") + (
+                        ": " + e.group("details") if e.group("details") else "")
+                # No name in this line: main() takes it from jobs.json.
+                runs.append({"name": None, "id": m.group("id"), "start": ts, "end": ts,
+                             "outcome": "blocked_yaml", "session": None, "flags": [], "turn_end": None,
+                             "delivered": None, "delivery_error": None, "terminal_ok": [],
+                             "blocked": detail[:160]})
                 continue
             m = DELIVERED.match(msg) or DELIVERY_ERR.match(msg)
             if m:
@@ -225,10 +288,19 @@ def reason(run, lead=None):
     return "; ".join(parts)
 
 
+BLOCKED_LEADS = {"blocked_config": "blocked before dispatch: ",
+                 "blocked_prompt": "blocked by prompt-injection scanner: ",
+                 "blocked_yaml": "config.yaml unreadable: "}
+
+
 def classify(run, at, needs_delivery=True):
-    """(class, reason): class is pending, rerun, undelivered, warn or clean."""
+    """(class, reason): class is pending, rerun, blocked_config, blocked_prompt, undelivered,
+    warn or clean."""
     if run["end"] is None:
         return "pending", ""
+    # Before the delivery check: the line that may follow is Hermes's own notice of the block.
+    if run.get("outcome") in BLOCKED_LEADS:
+        return run["outcome"], reason(run, BLOCKED_LEADS[run["outcome"]] + (run.get("blocked") or "no reason given"))
     kinds = {f["kind"] for f in run["flags"]}
     if run["outcome"] == "failed":
         return "rerun", reason(run, "job failed")
@@ -385,8 +457,8 @@ def main():
             if key in state["handled"]:
                 continue
             job_key = "%s|%s" % (agent["name"], run["id"])
-            label = "%s/%s" % (agent["name"], run["name"])
             job = job_record(agent["home"], run["id"]) if not args.logs_root else {"enabled": True}
+            label = "%s/%s" % (agent["name"], run["name"] or (job or {}).get("name") or run["id"])
             cls, why = classify(run, t0, needs_delivery(job))
             if cls == "pending":
                 summary["pending"] += 1
@@ -405,9 +477,10 @@ def main():
                     log.write("%s completed and delivered at %s; closing its open failure" % (label, run["start"]))
                     del state["open"][job_key]
                 continue
-            if cls == "undelivered":
-                log.write("%s run at %s flagged: %s; not rerun (a resend could post twice)"
-                          % (label, run["start"], why))
+            if cls == "undelivered" or cls in BLOCKED_LEADS:
+                log.write("%s run at %s flagged: %s; not rerun (%s)"
+                          % (label, run["start"], why, "a resend could post twice" if cls == "undelivered"
+                             else "Hermes would refuse it the same way"))
                 state["open"][job_key] = {"label": label, "reason": why,
                                           "since": run["start"].strftime(TS_FMT), "day": today}
                 summary["failed"].append(label)
@@ -459,7 +532,8 @@ def main():
                 why2 = ("rerun not found in the log" if second is None else
                         "rerun did not finish" if second["end"] is None or code is None else
                         "rerun delivered nothing yet" if cls2 == "pending" else
-                        why2 if cls2 in ("rerun", "undelivered") else "hermes cron run exited %s" % code)
+                        why2 if cls2 in ("rerun", "undelivered") or cls2 in BLOCKED_LEADS else
+                        "hermes cron run exited %s" % code)
                 log.write("%s: RETRY FAILED: %s" % (label, why2))
                 state["open"][job_key] = {"label": label, "reason": "%s; retry: %s" % (why, why2),
                                           "since": run["start"].strftime(TS_FMT), "day": today}

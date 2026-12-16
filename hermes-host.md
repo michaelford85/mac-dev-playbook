@@ -1130,10 +1130,12 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
 - **What it reads:** each agent's `~/.hermes/logs/agent.log` and its rotations, plus
   `errors.log`. Never `gateway.log`, which carries none of these lines. It never writes
   to an agent's files. It rebuilds each cron run from `Running job '<name>' (ID: <id>)`
-  to `completed successfully` or `failed`. Lines tagged with a session belong to the
-  run that the session's `platform=cron` turn line binds. Untagged lines belong to every
-  run open at the time; the terminal check is one, because it runs before the turn
-  starts.
+  to `completed successfully`, `failed` or `BLOCKED by pre-dispatch config validation`.
+  A `blocked by prompt-injection scanner` line is a run on its own, and so is a
+  `refusing to run` line for an unparseable `config.yaml`. Lines tagged with a session
+  belong to the run that the session's `platform=cron` turn line binds. Untagged lines
+  belong to every run open at the time; the terminal check is one, because it runs
+  before the turn starts.
 - **How it sorts a run (since 2026-12-14):**
   - **Rerun:** Hermes logged the run `failed`; or `Terminal requirements check failed`,
     or the terminal or file check did not answer or returned False, **and no terminal
@@ -1154,6 +1156,48 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
     within 3 minutes, or Hermes logged `delivery error`. Reported as a failure (down).
     Not resent, for the reason Hermes itself gives: a send that may have landed must
     not be replayed.
+  - **Blocked_config, never rerun (since 2026-12-15, not yet deployed):** Hermes refused
+    the run before dispatch, because its config could not work (no provider API key and
+    no fallback, an unready skill, an unconfigured delivery platform, a requested MCP
+    toolset that resolved to no tools). It logs only `WARNING cron.scheduler: Job
+    '<name>' (ID: <id>): BLOCKED by pre-dispatch config validation — <reason> (no LLM
+    call was made)`, after the usual
+    `Running job` line, with no `completed successfully` and no `failed` (Hermes
+    `_blocked_config_result` in `cron/scheduler.py`, same text on v0.23.5 and v1.0.3).
+    Before this class the watchdog counted such a run as "still running" and pushed
+    `up`: a lost API key would have stopped a job with no alert. Now the line ends the
+    run (matched by job ID), and it is reported as a failure (down) with Hermes's
+    reason, kept open like an undelivered one. It is not rerun: the rerun would be
+    blocked the same way. Hermes posts its own "blocked" notice the first time only
+    (its `preflight_alerted` bit), and the watchdog does not count that notice's
+    delivery line as a delivery. So after the first day only Kuma is left to say the
+    job is still blocked.
+  - **Blocked_prompt, never rerun (since 2026-12-16, not yet deployed):** Hermes's cron
+    prompt-injection scanner refused the assembled prompt (job prompt, attached skills,
+    script or monitor output). Hermes checks this in `_prepare_job_prompt` before it logs
+    `Running job`, so the whole run is one line: `WARNING cron.scheduler: Job '<name>'
+    (ID: <id>): blocked by prompt-injection scanner — <scanner result>` (same text on
+    v0.23.5 and v1.0.3), plus a delivery line if Hermes posts its failure notice. Before
+    this class the watchdog never saw such a run at all. Now that line opens and ends a
+    run, which is reported down with the scanner result and kept open like the others.
+    It is not rerun: the same prompt trips the scanner again, and the match may be
+    hostile content that a person should read first.
+  - **Blocked_yaml, never rerun (since 2026-12-16, not yet deployed):** the agent's
+    `~/.hermes/config.yaml` does not parse, so Hermes refuses every cron run rather than
+    fall back to defaults that could bill a provider nobody chose. That check is also in
+    `_prepare_job_prompt`, before `Running job`: the run is one line, `ERROR
+    cron.scheduler: Job '<id>': refusing to run — Hermes stopped because your settings
+    file (...) has a formatting error at <line, column>. ... Details: <parser error>`
+    (same text on v0.23.5 and v1.0.3), plus a delivery line if Hermes posts its failure
+    notice. The line names the job by ID only, so the watchdog takes the name from the
+    agent's `cron/jobs.json`, and it reports down with the location and the parser's
+    words (`config.yaml unreadable: formatting error at line 12, column 3: …`). It is
+    not rerun: the rerun would read the same file. A broken config blocks every job of
+    that agent, so expect one open failure per job as each one fires. Kuma's message is
+    cut at 250 characters, so it may show only the first one or two. The other
+    `refusing to run` line Hermes logs (`unsafe provider/base_url pair could exfiltrate
+    a stored credential`) is not this class. It fires after `Running job` and is
+    followed by `Job '<name>' failed:`, so it is already a failed run (rerun class).
   - **"Completed and delivered"** is two scheduler lines for the run:
     `Job '<name>' completed successfully`, then, a second or two later and keyed by job
     ID, `Job '<id>': delivered to slack:<channel> via live adapter ... message_id=...`.
