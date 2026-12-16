@@ -12,7 +12,7 @@ version is named.
 
 | | Alfred (`hermes`) | Lucius (`lucius`) |
 | --- | --- | --- |
-| Installed | v0.23.4 (`8fc0374447`), detached checkout | v0.23.5 (`a428f5344f`), detached checkout |
+| Installed | v0.23.4 (`8fc0374447`), detached checkout; **v1.0.3 since 2026-12-16 (D1)** | v0.23.5 (`a428f5344f`), detached checkout |
 | Install | git in `~/.hermes/hermes-agent` (blob:none clone), vendored toolchain in `~/.hermes/tools` | same |
 | Target | v1.0.3, pinned | v1.0.3, pinned |
 
@@ -869,3 +869,44 @@ code would run against migrated state.
     after 08:10. Both upgrades finish before Fri 12-18 evening, so Mon 12-21
     (release-watch and github-weekly) is the first Monday on v1.0.3, not an
     upgrade day.
+
+## D) Done
+
+### D1. Alfred upgraded, Wed 2026-12-16 10:14
+
+The watchdog with the pre-dispatch classes (PR #2, script sha256 `9bc86bac6c0b562c…`)
+went out first, at 09:33 (`--tags watchdog`, Alfred, `ok=11 changed=1`). Its first
+pass, at 09:33:34, exited 0 and pushed up.
+
+Then Alfred went, in his own subshell with his token only. The check run
+(`--tags agent --check --diff -e hermes_allow_upgrade=true`) reported "would
+upgrade alfred from 8fc03744 (rc.2-v0.23.4 v0.23.4) to v1.0.3". Its only diff was
+`_config_version` 54 to 58 plus the `voice` block, and the guard found no
+differences. The real run used the same command without `--check`, and ended
+`ok=50 changed=8 failed=0`.
+
+- **Downtime:** the gateway stopped at 10:14:59 and Slack reconnected at 10:20:57,
+  so about 6 minutes. Most of it was the tar.
+- **Backup:** `/var/db/hermes-upgrade-backup/hermes-20261216-1014.tgz` holds 239,350
+  entries in 1.5 GB, sha256 `11c6f530057c555e…`. Its `.from` file records 8fc03744.
+- **Installer:** install.sh came from the pinned commit, with its checksum checked.
+  `config check` listed only three unset optional variables. `pm install chromium`
+  succeeded. The installer's log is `~/.hermes/logs/upgrade-20261216-1014.log`.
+- **SOUL, skills, secrets, config template:** all `ok`, not changed. Hermes's
+  migration had already written the same v58 file the template renders.
+
+C4 results:
+
+| Check | Result |
+| --- | --- |
+| 1. Pin and config | HEAD is `0d1146454c…`, and the tags at HEAD include `v1.0.3`. `_config_version: 58`. The diff against the backup's `config.yaml` is exactly the migration. `cron/jobs.json` is byte-identical to the backup's. |
+| 2. Resolver | The guard in the same run: no differences, no resolver warnings. |
+| 3. Plugins, doctor | `plugins list --no-bundled` shows only `holographic`, enabled, at catalog `715cee5b`. `plugins/` holds only `holographic`. There is no `_default_plugins_installed`. `doctor` from a login shell flags Docker as not running, because that shell has no `DOCKER_HOST`. With the gateway's `DOCKER_HOST` that line and the `file` warning go away. What is left is `a2a`, `browser-cdp`, `image_gen`, `tts` and `video_gen` "system dependency not met". There is no v0.23.4 doctor output to compare these against, and neither job uses those toolsets. |
+| 4. Listeners | The gateway listens on one loopback port. Every other listener for this user is Ollama or the Podman VM, as before. |
+| 5. launchd | One gateway under launchd. Its argv carries `--external-supervisor`. Lucius's gateway kept its PID throughout. |
+| 6. Manual runs | `cron run` morning-digest took 23 s and release-watch 33 s. Both returned rc 0 and were delivered. Holographic "registered (2 tools)" and "activated" in both. Startup warnings (SSH password auth, the Docker output-mount note) are the same as on the v0.23.4 boot of 12-14. |
+| 7. Watchdog | A dry run since 10:14 classed both runs as clean. The dry run also appends its summary line to the real log, which is harmless but worth knowing. |
+| 8. SOUL, skill, prompts | The deploy's SOUL, skill and config tasks were all `ok`. The stored prompts are unchanged, since `jobs.json` matches the backup. |
+
+The first scheduled run on v1.0.3 is Thu 12-17 07:30 (morning-digest). Lucius
+stays on v0.23.5 until that has run cleanly.
