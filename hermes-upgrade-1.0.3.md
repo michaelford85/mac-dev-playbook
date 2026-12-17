@@ -12,7 +12,7 @@ version is named.
 
 | | Alfred (`hermes`) | Lucius (`lucius`) |
 | --- | --- | --- |
-| Installed | v0.23.4 (`8fc0374447`), detached checkout; **v1.0.3 since 2026-12-16 (D1)** | v0.23.5 (`a428f5344f`), detached checkout |
+| Installed | v0.23.4 (`8fc0374447`), detached checkout; **v1.0.3 since 2026-12-16 (D1)** | v0.23.5 (`a428f5344f`), detached checkout; **v1.0.3 since 2026-12-17 (D2)** |
 | Install | git in `~/.hermes/hermes-agent` (blob:none clone), vendored toolchain in `~/.hermes/tools` | same |
 | Target | v1.0.3, pinned | v1.0.3, pinned |
 
@@ -913,3 +913,52 @@ C4 results:
 
 The first scheduled run on v1.0.3 is Thu 12-17 07:30 (morning-digest). Lucius
 stays on v0.23.5 until that has run cleanly.
+
+Later results: the real watchdog pass at 10:28:36 saw "2 clean" and pushed up. The
+first scheduled run on v1.0.3, Thu 12-17 07:30, said "All clear: 20/20", was
+delivered on time, and the watchdog stayed up.
+
+### D2. Lucius upgraded, Thu 2026-12-17 10:32
+
+Started after Alfred's clean 07:30 digest, in Lucius's own subshell with his token
+only. Alfred was untouched: his gateway kept PID 611, and his `config.yaml`, SOUL.md
+and `jobs.json` (job identity and stored prompts) hashed the same before and after.
+
+Before the run, at 10:23, the baselines went to a root-only directory on the Mini
+(`/var/db/hermes-upgrade-backup/<agent>-baseline-20261217/`). They hold copies of
+`config.yaml`, SOUL.md, MEMORY.md and `jobs.json`, plus hashes of each SOUL block,
+each job's identity and each stored prompt. The guard reported no differences for
+either agent.
+
+The check run (`--tags agent --check --diff -e hermes_agent=lucius
+-e hermes_allow_upgrade=true`, `ok=29 changed=2`) reported "would upgrade lucius
+from a428f534 (rc.1-v0.23.5 v0.23.5) to v1.0.3". Its only diff was
+`_config_version` 54 to 58 plus the `voice` block. The second change was the
+gateway-restart handler, which check mode only simulates: the PIDs didn't change.
+The real run used the same command without `--check`, and ended
+`ok=51 changed=7 failed=0`.
+
+- **Downtime:** the gateway stopped at 10:32:27 and Slack reconnected at 10:38:40,
+  so about 6 minutes.
+- **Backup:** `/var/db/hermes-upgrade-backup/lucius-20261217-1032.tgz` holds 239,313
+  entries in 1.6 GB, sha256 `d2918a55620c6a98…`, and is root-only 0600. Its `.from`
+  file records a428f534. It holds `google-credentials/` (both accounts), `.env` and
+  `memories/`.
+- **Installer:** install.sh came from the pinned commit, with its checksum checked.
+  `config check` listed only three unset optional variables, as for Alfred. `pm install
+  chromium` succeeded. The template diff was empty, since Hermes's migration had
+  already written the same v58 file.
+
+C4 results, checks 1 to 5:
+
+| Check | Result |
+| --- | --- |
+| 1. Pin and config | HEAD is `0d1146454c…`, and the tags at HEAD include `v1.0.3`. `_config_version: 58`. The diff against the backup's `config.yaml` is exactly 54 to 58 plus `voice.voice_chat_mode: chained`, so the allow and deny lists are as before. |
+| 2. Plugins, listeners, launchd | `plugins list --no-bundled` shows only `holographic`, enabled, at catalog `715cee5b`. The bundled list is identical to Alfred's. `plugins/` holds only `holographic`. There is no `_default_plugins_installed`, and `allow_lazy_installs: false` is still set. There is one loopback listener (the gateway). One gateway runs under launchd (`runs = 1`, parent PID 1), and its argv carries `--external-supervisor`. |
+| 3. Toolset guard | No differences, on the 1.0 layout. The slack and cron rows are `clarify, github, memory, session_search, skills, todo, web`, with no google. morning-check gives `web`, github-weekly `mcp-github, web`, and morning-brief `mcp-google`. No resolver warnings. |
+| 4. MCP | google registered 9 tools and github 30. Both tool lists are identical to the 12-16 boot's. github keeps `X-MCP-Readonly: "true"` and the same `X-MCP-Toolsets`. Both Google credential files are still 0600 and still hold a `refresh_token`. |
+| 5. Files | SOUL.md is byte-identical to the backup, so the preferences and boundaries blocks are unchanged. MEMORY.md is byte-identical, with its 2 entries. `gateway.message_timestamps.enabled: true`. `jobs.json` is byte-identical to the backup, so all 3 stored prompts are unchanged, and `wrap_response` is false on all 3. |
+
+Startup warnings are the same as Alfred's: SSH password auth, and the slack_bolt
+`token` note. `errors.log` since the upgrade holds only those and the shutdown line.
+
