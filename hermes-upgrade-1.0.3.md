@@ -962,3 +962,19 @@ C4 results, checks 1 to 5:
 Startup warnings are the same as Alfred's: SSH password auth, and the slack_bolt
 `token` note. `errors.log` since the upgrade holds only those and the shutdown line.
 
+Checks 6 to 8:
+
+| Check | Result |
+| --- | --- |
+| 6. Slack | In a DM, "What time does my message say?" got the message's send time back in CST, so `message_timestamps` works. "Run uname -a" got a refusal: Lucius said he has no shell or terminal tool, and listed web, memory, skills and read-only GitHub. No warnings or errors in either log. |
+| 7. Manual runs | One at a time, each rc 0, delivered to Slack through the live adapter, with Holographic activated and nothing in `errors.log`. **morning-check** took 9 s and used only `web_search` and `web_extract`. **morning-brief** took 1 m 40 s and called only `mcp__google__*` tools, on both accounts. It listed the overdue Engagement Manager promise, never mentioned the dismissed referral, and ended "Left out as done or ignore: 1", as the v0.23.5 runs did. Both accounts' tokens refreshed ("Credentials refreshed successfully" twice); the files were rewritten 0600 and kept `refresh_token`. It made no memory write: MEMORY.md and `memory_store.db` are unchanged. It listed a Google Cloud budget alert from a newer thread than the dismissed billing alert, as the 07:42 v0.23.5 run did. **github-weekly** took 1 m 25 s and called only read-only GitHub tools (`list_commits`, `list_pull_requests`, `actions_list`, `list_releases`, `list_dependabot_alerts`). |
+| 8. Watchdog | The real pass at 10:50:05 classed morning-check and morning-brief as "2 clean", and the one at 10:55:05 classed github-weekly as "1 clean". Both pushed up, and the watchdog's last exit code is 0. A dry run with `--since` skips runs already in the state's `handled` set, so it counts only runs that no real pass has seen yet. |
+
+After the runs, Alfred's hashes and job identities still matched the 10:23 baseline
+and his gateway was still PID 611. Lucius's `jobs.json` changed only in run-state
+fields: the job identity and prompt hashes are as before.
+
+Both agents are on v1.0.3. The first scheduled runs for Lucius are Fri 12-18:
+morning-check at 07:35 and morning-brief at 07:40. Mon 12-21 (release-watch,
+github-weekly) is the first Monday on v1.0.3.
+
