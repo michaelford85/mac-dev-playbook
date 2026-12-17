@@ -142,9 +142,9 @@ hermes_agents:
     user: lucius
     home: /Users/lucius
     account_comment: Lucius Agent
-    hermes_version: v0.23.5
-    hermes_commit: a428f5344f777ccafe389c79d5b09384abef1437
-    config_version: 54
+    hermes_version: v1.0.3
+    hermes_commit: 0d1146454c1f98757ec420f14ab480c29dc8367e
+    config_version: 58
     gateway_label: com.titanmanor.lucius-gateway
     op_vault: Lucius
     op_item: Lucius Agent
