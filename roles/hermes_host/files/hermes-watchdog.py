@@ -52,6 +52,12 @@ completes and delivers, scheduled or by hand, or until the day ends.
 Never writes to the agents' files. Python 3.9 (the Command Line Tools'
 /usr/bin/python3), standard library only. No secrets in this file: the push
 URL is read from a root-only file the role places from 1Password.
+
+Each pass also writes installed_file, when the config names one: every agent's
+Hermes release and commit, read from its own checkout as that agent, beside the
+release the playbook pins. It goes in Alfred's /state, owned by him and 0644,
+so release-watch can compare the latest release with what is installed rather
+than with its last report. The jobs' sandboxes cannot run `hermes --version`.
 """
 import argparse
 import datetime as dt
@@ -59,6 +65,7 @@ import fcntl
 import glob
 import json
 import os
+import pwd
 import re
 import subprocess
 import sys
@@ -405,6 +412,44 @@ def save_state(path, state):
     os.replace(tmp, path)
 
 
+def write_installed(cfg, t0, log):
+    """Write each agent's installed Hermes release to cfg["installed_file"]."""
+    path = cfg.get("installed_file")
+    if not path:
+        return
+    agents = {}
+    for agent in cfg["agents"]:
+        repo = os.path.join(agent["home"], ".hermes", "hermes-agent")
+        rec = {"pinned": agent.get("pinned", "")}
+        try:
+            out = []
+            for args in (["rev-parse", "HEAD"], ["tag", "--points-at", "HEAD"]):
+                p = subprocess.run(["/usr/bin/sudo", "-u", agent["user"], "/usr/bin/git", "-C", repo] + args,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, timeout=30)
+                if p.returncode != 0:
+                    raise OSError(p.stderr.decode(errors="replace").strip()[:120] or "git exit %d" % p.returncode)
+                out.append(p.stdout.decode(errors="replace").split())
+            commit = out[0][0][:12]
+            releases = [t for t in out[1] if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+            rec["commit"] = commit
+            rec["installed"] = releases[0] if releases else "no release tag"
+        except (OSError, IndexError, subprocess.TimeoutExpired) as e:
+            rec["installed"] = "unknown"
+            rec["error"] = str(e)[:120]
+            log.write("installed version of %s: %s" % (agent["name"], rec["error"]))
+        agents[agent["name"]] = rec
+    owner = pwd.getpwnam(cfg["installed_file_owner"])
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    with os.fdopen(fd, "w") as f:
+        json.dump({"checked": t0.strftime(TS_FMT), "agents": agents}, f, indent=1, sort_keys=True)
+        f.write("\n")
+    os.chmod(tmp, 0o644)
+    os.chown(tmp, owner.pw_uid, owner.pw_gid)
+    os.replace(tmp, path)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", required=True)
@@ -574,6 +619,12 @@ def main():
             # Kept all day, so the monitor's current message still shows it hours later.
             msg += "; WARNING today (delivered, not rerun): " + "; ".join(
                 "%s at %s: %s" % (v["label"], v["at"], v["reason"]) for v in state["warned"].values())
+    # Never allowed to cost the pass: a failure here is logged and the push goes on.
+    if not args.dry_run and not args.logs_root:
+        try:
+            write_installed(cfg, t0, log)
+        except (OSError, KeyError) as e:
+            log.write("installed versions not written: %s" % e)
     if not args.no_push:
         push(cfg["push_url_file"], status, msg, log, args.dry_run)
     log.write("pass since %s: %s; %s" % (since.strftime(TS_FMT), status, msg))

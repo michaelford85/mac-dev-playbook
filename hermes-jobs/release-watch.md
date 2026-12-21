@@ -74,6 +74,14 @@ commit.
   any other toolset. Read back: `skills: ["titan-manor-homelab"]`, and the
   scheduler's own loader returns the skill's full 5871 characters.
 
+- **Rules in the skill, 2026-12-21 (v1.5.1).** The prompt is unchanged
+  (`c72b367310ab8f5d…`). The 12-21 report's four faults are fixed in the skill the job
+  loads: Hermes compared with what is installed (`/state/hermes-installed.json`,
+  written by the watchdog) and never `hermes update`; the headline count taken from
+  the bullets; a `_noticed` key in `/state/release-watch.json` so an unexplained item
+  is not repeated; and a "Known and deferred" line for ddns-route53's pin and Hermes.
+  See "v1.5.1" in `hermes-host.md`. First run under it: Mon 12-28 07:45.
+
 ## The prompt
 
 This block is the prompt **as stored**, read back from `cron/jobs.json` on

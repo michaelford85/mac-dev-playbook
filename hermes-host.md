@@ -856,6 +856,28 @@ watchdog's terminal refinement (`1973f763d475f93d…`). Since the same day both 
 Alfred's jobs carry the skill in their own `skills` field, so the scheduler loads it
 into each run's prompt without the `skills` toolset.
 
+**v1.5.1 deployed 2026-12-21** (`--tags agent,watchdog`, Alfred, `ok=40 changed=4`).
+It adds release-watch rules from the 12-21 report, in a "Release watch" section and a
+"Known and deferred" one:
+
+- Hermes Agent is compared with what is installed, from the watchdog's
+  `/state/hermes-installed.json`, and reported as "installed X, latest Y". The action is
+  always "evaluate, then upgrade through mac-dev-playbook (hermes_version)", never
+  `hermes update`. A pin mismatch is a finding.
+- The headline count is the number of bullets that follow. 12-21 said 11 over 9 bullets.
+- Things noticed but not explained are kept in the state file under `_noticed`, and
+  repeated only when they change. It starts with the unifi-docker date note reported
+  on 12-21.
+- ddns-route53's 2.16.1 pin and Hermes's deliberate upgrades go on one "Known and
+  deferred" line. 12-21 listed ddns-route53 as something it couldn't explain.
+
+The deployed copy hashes to `e900cc454ae54d57…`, equal to the render, the skill is still
+locked, and the gateway restarted as designed, **901 → 14227**. `config.yaml`
+(`2b8ec434…`) and `SOUL.md` (`b58911c5…`) did not change, both jobs are present with
+their prompts (`a5f3588d…`, `c72b3673…`), toolsets and `skills`, and Lucius stayed on
+903. The guard found no differences. The first run under it is release-watch on
+Mon 12-28 07:45.
+
 ### Why v1.3.0 exists: a labelled inference that was still wrong
 
 Asked when infra01 last rebooted, Alfred answered "Thursday, July 23, 2026, around
@@ -1253,6 +1275,19 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
 - **Deployed with Alfred** (`hermes_watchdog.deploy_with`), because his vault holds the
   push URL and each run can read only its own agent's vault. A Lucius run leaves it
   alone. Its config lists both agents either way.
+- **Installed versions for release-watch, since 2026-12-21.** Each pass also writes
+  `~hermes/.hermes-state/hermes-installed.json`, which is `/state/hermes-installed.json`
+  in Alfred's sandbox (`hermes_watchdog.installed_file_agent`). It holds every agent's
+  installed release and commit, read with `git` as that agent from its own checkout, and
+  the release `hermes.config.yml` pins, plus the time it was checked. It is owned by
+  `hermes`, mode 0644, like `release-watch.json` beside it. The sandbox can't run
+  `hermes --version`, and the job used to compare against its own last report instead
+  (12-21: "1.0.5 -> 1.0.8, update with `hermes update`", with both agents on 1.0.3). A
+  failure is logged and the pass goes on to push as usual; a broken checkout reads as
+  `"installed": "unknown"` with the error. `--dry-run` and `--logs-root` skip it.
+  Deployed 2026-12-21 09:50 (`--tags agent,watchdog`, Alfred; script sha256
+  `eeadd0eabbd22b2b…`, config `cdc206642cda0242…`). The first pass with it, at 09:54:55,
+  exited 0, pushed up, and wrote both agents as v1.0.3 (`0d1146454c1f`), pinned v1.0.3.
 
 Tested before deploying with `--dry-run` (no rerun, no push, state not saved) against
 the real logs since 2026-11-27. It flagged exactly the runs this file and the job notes

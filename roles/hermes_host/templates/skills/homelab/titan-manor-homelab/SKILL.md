@@ -1,7 +1,7 @@
 ---
 name: titan-manor-homelab
 description: Operating facts for the Titan Manor homelab (infra01, Uptime Kuma monitors, Docker containers, backups, schedules). Load before answering any question about homelab health, outages, monitors, containers or disk, and before interpreting hermes-ro command output.
-version: 1.5.0
+version: 1.5.1
 metadata:
   hermes:
     tags: [homelab, infra01, uptime-kuma]
@@ -41,6 +41,18 @@ metadata:
 
 ## Job state
 - Scheduled jobs keep their state in files under /state (for example /state/release-watch.json). Read and write only the file your job names; don't keep job state in memory.
+- /state/hermes-installed.json is written on the Mac mini every 5 minutes, from each agent's own Hermes checkout. It is read-only to you: read it with `cat /state/hermes-installed.json` and never write it.
+
+## Release watch (Mondays 07:45)
+- Hermes Agent: compare its latest stable release with the version installed on each agent, from /state/hermes-installed.json, never from /state/release-watch.json or an earlier report. Write it as "installed <version>, latest <version>", naming the agent when the two agents differ, for example "installed 1.0.3 on both agents, latest 1.0.8". If the file is missing, can't be read, or its "checked" time is more than a day old, say so in that line and don't guess the installed version. The file also gives each agent's pinned version: if an agent's installed and pinned versions differ, or its installed version is "unknown", report that as a finding. When the latest is newer than what is installed, the recommended action is always "evaluate, then upgrade through mac-dev-playbook (hermes_version)". Never recommend `hermes update` or Slack's /update.
+- The headline count is the number of project bullets that follow it. Write the bullets first, then count them, and never state a number you didn't count. A project with several parts (Pi-hole docker, core and FTL) is one bullet and counts once.
+- Things you noticed but can't explain: keep them in /state/release-watch.json under the key "_noticed", as {"<short name>": {"note": "<what you saw, one line>", "reported": "<YYYY-MM-DD>"}}. It is not a project, so it never counts as a release. Report an item only when it isn't there, or when what you see has changed since its note; then update its note and date. If the file has no "_noticed" key yet, start it with {"unifi-docker v10.0.162 date": {"note": "release dated 2025-12-12 on GitHub", "reported": "2026-12-21"}}, which was reported that day. Keep the "_noticed" key when you write the file.
+- Items under "Known and deferred" below are never "noticed but can't explain" items.
+
+## Known and deferred
+Known and decided, so report each in a few words, never as something you can't explain. In the post they share one line after the project bullets, "Known and deferred: ...", and only the items that apply that week:
+- ddns-route53: deliberately pinned to 2.16.1, the v3 migration is parked. Name the newest v3 release when you mention it.
+- Hermes Agent: upgrades beyond the pin are evaluated on purpose, never automatic. In a week with a new Hermes release, its project bullet says so and this line doesn't repeat it. In a week without one, while the latest is newer than what is installed, mention it here as "Hermes Agent: installed <version>, latest <version>, upgrade evaluated on purpose".
 
 ## Explaining an outage
 1. Get the timeline from `monitor-events`.

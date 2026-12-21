@@ -556,6 +556,10 @@ hermes_watchdog:
   interval_seconds: 300
   lookback_minutes: 90
   rerun_timeout_minutes: 30
+  # Each pass also writes every agent's installed Hermes release into this
+  # agent's /state (hermes-installed.json), for release-watch. Its sandbox
+  # can't run `hermes --version`. Needs the agent's state_dir.
+  installed_file_agent: alfred
 hermes_watchdog_script: /usr/local/libexec/hermes-watchdog.py
 hermes_watchdog_etc: /usr/local/etc/hermes-watchdog
 hermes_watchdog_state_dir: /var/db/hermes-watchdog

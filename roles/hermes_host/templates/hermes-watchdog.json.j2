@@ -5,9 +5,13 @@
 {%-   set a = hermes_agents[name] -%}
 {%-   set env = {'DOCKER_HOST': 'unix://' ~ hermes_podman_socket_path} if (a.sandbox | default(false) | bool) else {} -%}
 {%-   set _ = agents.append({'name': name, 'user': a.user, 'home': a.home,
-                            'hermes': a.home ~ '/.local/bin/hermes', 'env': env}) -%}
+                            'hermes': a.home ~ '/.local/bin/hermes', 'env': env,
+                            'pinned': a.hermes_version | default('')}) -%}
 {%- endfor -%}
+{%- set inst = hermes_agents[hermes_watchdog.installed_file_agent] if hermes_watchdog.installed_file_agent | default('') else none -%}
 {{ {'agents': agents,
+    'installed_file': (inst.home ~ '/.hermes-state/hermes-installed.json') if inst else '',
+    'installed_file_owner': inst.user if inst else '',
     'push_url_file': hermes_watchdog_etc ~ '/push_url',
     'state_file': hermes_watchdog_state_dir ~ '/state.json',
     'log_file': hermes_watchdog_log,
