@@ -26,6 +26,21 @@ under version control. If you change the job, change this file in the same commi
   the tracked block with `#morning` put back to `#briefing` hashes to the old 412-byte
   `fc89ed2d3f57a6e3…`, so the one word is the whole change. `enabled_toolsets` is
   `["web", "no_mcp"]`, read back from `jobs.json`. See "Moving to `#morning`" below.
+- **NWS alerts read directly, 2026-12-21.** The check-in said "I didn't find any
+  active alerts ... I didn't check for them directly": it only ever read the point
+  forecast. Step 2 now reads `https://api.weather.gov/alerts/active?zone=ILZ104,ILC031`
+  with page extraction. `ILZ104` is the Central Cook forecast zone and `ILC031` is Cook
+  County, the zone and county NWS gives for Chicago's own city point. They are city-level
+  codes, so no coordinates are written anywhere. The post says "NWS alerts: none active."
+  or gives one line per alert with its headline and start and end times. Lucius's own
+  `web_extract` was tried on that URL first (through his launcher, no job run): it
+  returns the GeoJSON as text, `"features": []` when nothing is active. Only
+  `prompt` changed: `enabled_toolsets` is still `["web", "no_mcp"]` and
+  `wrap_response` false, and the guard passed for all rows and jobs.
+  **Installed 2026-12-21 09:56 with `hermes cron edit --prompt`, in sync, exactly:**
+  **888 bytes, sha256 `b42a7cc0e4c8d39d…`**, staged on the mini and checksum-verified,
+  read back equal to the block below. The previous version, 411 bytes `b5f7dff6…`,
+  matched what was stored before the edit. First check: the 2026-12-22 07:35 run.
 - **Job ID:** `b89c5d6a9f3f`, from the creation output and confirmed in
   `hermes cron list`.
 - **Created with the CLI, not through Slack, for two reasons.** Lucius refused to
@@ -104,9 +119,10 @@ Paste exactly this, with no wrapper text around it:
 
 ```
 Each morning, post a short check-in to #morning for Chicago, IL (America/Chicago).
-1. Today's weather: high and low in °F, chance of precipitation, and anything notable (wind chill, snow, storms, air quality alerts). Use web search; name the source you used.
-2. One line: 'Lucius is running.' followed by today's date.
-Keep it under 6 lines. If web search fails, say so plainly instead of guessing the weather.
+1. Today's weather: high and low in °F, chance of precipitation, and anything notable (wind chill, snow, storms, air quality). Use web search; name the source you used.
+2. NWS alerts: read https://api.weather.gov/alerts/active?zone=ILZ104,ILC031 with page extraction. ILZ104 is the Central Cook forecast zone and ILC031 is Cook County, which together cover Chicago. If its features list is empty, write one line: 'NWS alerts: none active.' Otherwise write one line per alert with its headline and when it starts and ends, in Chicago time. If the page can't be read, say so in that line instead of guessing.
+3. One line: 'Lucius is running.' followed by today's date.
+Keep it under 6 lines, plus one line for each alert after the first. If web search fails, say so plainly instead of guessing the weather.
 ```
 
 Hermes rewrites some of what it stores when a job is created through chat: it strips
