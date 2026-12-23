@@ -41,6 +41,26 @@ under version control. If you change the job, change this file in the same commi
   **888 bytes, sha256 `b42a7cc0e4c8d39d…`**, staged on the mini and checksum-verified,
   read back equal to the block below. The previous version, 411 bytes `b5f7dff6…`,
   matched what was stored before the edit. First check: the 2026-12-22 07:35 run.
+  Checked: 12-22 and 12-23 both said "NWS alerts: none active."
+- **Fixed layout, NWS only, 2026-12-23.** The layout drifted: bold bullets on 12-22,
+  paragraphs on 12-23 with AccuWeather and Weather Underground added, and "I didn't
+  check air quality" / "I didn't find an air quality reading" lines. The prompt now
+  gives the exact five lines (a `Chicago, <Day Mon DD> (source: NWS)` header, Today,
+  Next few days, NWS alerts, Lucius is running) and says nothing else, no bold, no
+  other source and no web search. The forecast now comes from the NWS **zone**
+  forecast, `https://api.weather.gov/zones/forecast/ILZ104/forecast`, not a point
+  forecast: 12-22's source link carried latitude and longitude, and the zone forecast
+  and its page (`MapClick.php?zoneid=ILZ104`) carry none. Lucius's own `web_extract`
+  was tried on that URL first: all 13 periods, with gusts and chance of
+  precipitation. The two zones were confirmed on 12-21 from NWS itself: `ILZ104` is
+  "Central Cook", IL, and `ILC031` is "Cook", IL, both office LOT. Air quality appears
+  only when the forecast or an alert mentions it.
+  **Installed 2026-12-23 11:12 with `hermes cron edit --prompt`, in sync, exactly:**
+  **1498 bytes, sha256 `5782e6c27d737b8e…`**, staged and checksum-verified, read back
+  equal to the block below. `prompt` is the only field that changed; `enabled_toolsets`
+  is still `["web", "no_mcp"]`, `wrap_response` false, and the guard passed for both
+  agents. The previous version was 888 bytes `b42a7cc0…`. First check: the 2026-12-24
+  07:35 run.
 - **Job ID:** `b89c5d6a9f3f`, from the creation output and confirmed in
   `hermes cron list`.
 - **Created with the CLI, not through Slack, for two reasons.** Lucius refused to
@@ -118,11 +138,16 @@ left the stored toolsets as they were:
 Paste exactly this, with no wrapper text around it:
 
 ```
-Each morning, post a short check-in to #morning for Chicago, IL (America/Chicago).
-1. Today's weather: high and low in °F, chance of precipitation, and anything notable (wind chill, snow, storms, air quality). Use web search; name the source you used.
-2. NWS alerts: read https://api.weather.gov/alerts/active?zone=ILZ104,ILC031 with page extraction. ILZ104 is the Central Cook forecast zone and ILC031 is Cook County, which together cover Chicago. If its features list is empty, write one line: 'NWS alerts: none active.' Otherwise write one line per alert with its headline and when it starts and ends, in Chicago time. If the page can't be read, say so in that line instead of guessing.
-3. One line: 'Lucius is running.' followed by today's date.
-Keep it under 6 lines, plus one line for each alert after the first. If web search fails, say so plainly instead of guessing the weather.
+Each morning, post a short check-in to #morning for Chicago, IL (America/Chicago). Use only the National Weather Service: read the two pages below with page extraction, and use no web search and no other weather source.
+Forecast: https://api.weather.gov/zones/forecast/ILZ104/forecast, the NWS forecast for Central Cook (zone ILZ104), which covers Chicago. Its periods are in order, starting now.
+Alerts: https://api.weather.gov/alerts/active?zone=ILZ104,ILC031, the active alerts for that zone and Cook County (ILC031).
+Post exactly these lines, in this order, and nothing else: no bold, no headings, no other sources, no notes about what you did not find.
+Chicago, <weekday> <month> <day>, such as Wed Dec 23 (source: <https://forecast.weather.gov/MapClick.php?zoneid=ILZ104|NWS>)
+- Today: high and low in °F, sky, chance of precipitation and the amount when the forecast gives one, wind and gusts. Add air quality only if the forecast or an alert mentions it; otherwise leave it out without saying so.
+- Next few days: one line for the next two or three days.
+- NWS alerts: none active. Write that when the alerts page's features list is empty. Otherwise write one line per alert instead, each beginning '- NWS alert:', with its headline and when it starts and ends, in Chicago time.
+- Lucius is running. followed by today's date, such as Wednesday, December 23, 2026.
+If a page can't be read, say so on its own line, such as '- Today: the NWS forecast could not be read.', instead of guessing.
 ```
 
 Hermes rewrites some of what it stores when a job is created through chat: it strips
