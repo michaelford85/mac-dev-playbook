@@ -82,6 +82,14 @@
     - hermes_agent == hermes_watchdog.deploy_with
   tags: ['hermes', 'watchdog']
 
+# Host-level, outside every agent, and only ever on request: `never` keeps it
+# out of full and `--tags hermes` runs, because its secrets are in a vault of
+# their own (hermes_backup.op_vault) that no agent's service account can read.
+- name: Nightly encrypted backup of the agents' state.
+  ansible.builtin.import_tasks: backup.yml
+  when: hermes_backup.enabled | bool
+  tags: ['never', 'backup']
+
 - name: SSH identity for read-only homelab access.
   ansible.builtin.import_tasks: ssh.yml
   when: hermes_ssh_hosts | length > 0

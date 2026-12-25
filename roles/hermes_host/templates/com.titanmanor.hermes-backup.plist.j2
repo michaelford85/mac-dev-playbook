@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- {{ ansible_managed }} -->
+<!-- Root on purpose: it stages each agent's files as that agent (sudo -u) and
+     reads the root-only restic password. Once a night, low priority. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.titanmanor.hermes-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-I</string>
+    <string>{{ hermes_backup_script }}</string>
+    <string>--config</string>
+    <string>{{ hermes_backup_etc }}/config.json</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>WorkingDirectory</key><string>/</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>{{ hermes_backup.hour }}</integer>
+    <key>Minute</key><integer>{{ hermes_backup.minute }}</integer>
+  </dict>
+  <key>RunAtLoad</key><false/>
+  <key>Nice</key><integer>10</integer>
+  <key>LowPriorityIO</key><true/>
+  <!-- The script writes its own log; this catches only a crash before it can. -->
+  <key>StandardOutPath</key><string>{{ hermes_backup_log | regex_replace('\.log$', '') }}.launchd.log</string>
+  <key>StandardErrorPath</key><string>{{ hermes_backup_log | regex_replace('\.log$', '') }}.launchd.log</string>
+</dict>
+</plist>

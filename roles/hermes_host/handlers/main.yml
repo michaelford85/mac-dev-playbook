@@ -40,3 +40,11 @@
     state: reloaded
   become: true
   when: not ansible_check_mode   # see tasks/watchdog.yml
+
+# Unload and load only: RunAtLoad is false, so a reload never starts a backup.
+- name: Reload hermes backup
+  community.general.launchd:
+    name: com.titanmanor.hermes-backup
+    state: reloaded
+  become: true
+  when: not ansible_check_mode   # see tasks/backup.yml

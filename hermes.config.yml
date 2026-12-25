@@ -448,6 +448,7 @@ hermes_brew_packages:
   - ollama
   - podman
   - docker   # CLI only; talks to the Podman VM through DOCKER_HOST
+  - restic   # the nightly state backup (tasks/backup.yml)
 
 # --- Local model (Ollama), host-level ---
 # Still installed and available as the "ollama" provider, but not the default:
@@ -564,3 +565,72 @@ hermes_watchdog_script: /usr/local/libexec/hermes-watchdog.py
 hermes_watchdog_etc: /usr/local/etc/hermes-watchdog
 hermes_watchdog_state_dir: /var/db/hermes-watchdog
 hermes_watchdog_log: /var/log/hermes-watchdog.log
+
+# --- Nightly state backup (host-level; tasks/backup.yml) ---
+# Learned state and one-time authorisations of every agent in `agents`, encrypted
+# with restic and sent to the NAS over SFTP once a night. What it covers, the
+# restore and the rebuild runbook: hermes-host.md, "Nightly state backup".
+#
+# Runs only on an explicit `--tags backup`, with the token of a service account
+# that reads op_vault and nothing else: one backup holds both agents' data, so
+# its key belongs to neither agent's vault.
+#
+# The NAS address and its SSH host key are in the gitignored inventory, as
+# hermes_backup_sftp_host and hermes_backup_sftp_host_key (the key type and the
+# key, without the host name: `ssh-keyscan -t ed25519 <nas>` minus its first
+# field), plus hermes_backup_sftp_port if it is not 22.
+hermes_backup:
+  enabled: true
+  agents: [alfred, lucius]
+  op_vault: Agent Backup
+  op_item: Agent Backup
+  op_password_field: restic_password
+  op_push_url_field: kuma_backup_push_url
+  sftp_user: agent-backup
+  # As the NAS's SFTP server shows it: a dedicated shared folder, so the backup
+  # user can write there and nowhere else.
+  repo_path: /agent_backups/restic
+  # A fixed name rather than the hostname, so a rebuilt Mac finds its snapshots.
+  restic_host: mac-mini-agents
+  # 03:30: hours clear of the 07:30 to 08:00 jobs and of any deploy window.
+  hour: 3
+  minute: 30
+  # Lucius's state.db holds mail and calendar snippets, which is why monthly
+  # snapshots stop at six.
+  keep: { daily: 14, weekly: 8, monthly: 6 }
+  # Sunday (ISO weekday 7): prune, then read back a tenth of the data.
+  prune_isoweekday: 7
+  check_subset: 10%
+  # Relative to each agent's home; a path an agent does not have is skipped.
+  # Every *.db under these is copied through SQLite's backup API. Left out on
+  # purpose: .env and auth.json (1Password is their source), the Hermes code,
+  # installs/, tools/, cache/ and every other cache the role or Hermes rebuilds.
+  # Review this list on every Hermes upgrade: a new release can add state.
+  paths:
+    - .hermes/memories
+    - .hermes/memory_store.db
+    - .hermes/state.db
+    - .hermes/kanban.db
+    - .hermes/sessions
+    - .hermes/cron
+    - .hermes/SOUL.md
+    - .hermes/config.yaml
+    - .hermes/skills/.usage.json
+    - .hermes/skills/.curator_state
+    - .hermes/state/rich_sent_index.json
+    - .hermes/spawn-ledger.json
+    - .hermes/source-checks
+    # The trusted copy the Holographic step on a rebuild compares against.
+    - .hermes/plugins/holographic
+    - .hermes/plugins/.install-metadata.json
+    - .hermes/google-credentials
+    - .hermes/logs
+    - .hermes-state
+    # Alfred's homelab identity and the infra01 host key it trusts.
+    - .ssh
+hermes_backup_restic: /opt/homebrew/bin/restic
+hermes_backup_script: /usr/local/libexec/hermes-backup.py
+hermes_backup_etc: /usr/local/etc/hermes-backup
+hermes_backup_state_dir: /var/db/hermes-backup
+hermes_backup_log: /var/log/hermes-backup.log
+hermes_backup_ssh_alias: agent-backup-nas

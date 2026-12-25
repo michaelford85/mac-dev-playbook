@@ -14,3 +14,5 @@ lucius_slack_chat_id: C_DUMMY_LUCIUS
 lucius_slack_user_id: U_DUMMY_USER
 lucius_slack_scope_id: T_DUMMY_SCOPE
 hermes_infra01_host: infra01.invalid
+hermes_backup_sftp_host: nas.invalid
+hermes_backup_sftp_host_key: ssh-ed25519 AAAADUMMYHOSTKEY

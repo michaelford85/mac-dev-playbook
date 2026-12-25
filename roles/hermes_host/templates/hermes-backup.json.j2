@@ -1,0 +1,22 @@
+{#- Rendered to JSON with to_nice_json so no value needs hand-quoting. No secrets:
+    the restic password and the push URL are separate root-only files. #}
+{%- set agents = [] -%}
+{%- for name in hermes_backup.agents -%}
+{%-   set a = hermes_agents[name] -%}
+{%-   set _ = agents.append({'name': name, 'user': a.user, 'home': a.home}) -%}
+{%- endfor -%}
+{{ {'agents': agents,
+    'paths': hermes_backup.paths,
+    'restic': hermes_backup_restic,
+    'repository': 'sftp:' ~ hermes_backup_ssh_alias ~ ':' ~ hermes_backup.repo_path,
+    'sftp_command': '/usr/bin/ssh -F ' ~ hermes_backup_etc ~ '/ssh_config ' ~ hermes_backup_ssh_alias ~ ' -s sftp',
+    'password_file': hermes_backup_etc ~ '/restic_password',
+    'push_url_file': hermes_backup_etc ~ '/push_url',
+    'state_dir': hermes_backup_state_dir,
+    'staging_dir': hermes_backup_state_dir ~ '/staging',
+    'cache_dir': hermes_backup_state_dir ~ '/cache',
+    'log_file': hermes_backup_log,
+    'restic_host': hermes_backup.restic_host,
+    'keep': hermes_backup.keep,
+    'prune_isoweekday': hermes_backup.prune_isoweekday,
+    'check_subset': hermes_backup.check_subset} | to_nice_json(indent=1) }}

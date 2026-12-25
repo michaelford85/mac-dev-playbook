@@ -1,0 +1,187 @@
+---
+# Nightly encrypted backup of the agents' learned state and one-time
+# authorisations: a root LaunchDaemon outside both agents, restic to the NAS
+# over SFTP. The script is files/hermes-backup.py; what it covers, how to
+# restore and the rebuild runbook are in hermes-host.md, "Nightly state backup".
+#
+# Tagged ['never', 'backup'] in tasks/main.yml: it runs ONLY on an explicit
+# `--tags backup`, never in a full run or an `--tags hermes` run, because its
+# secrets live in their own vault (hermes_backup.op_vault) that neither agent's
+# service account can read. Run it with the backup service account's token, in
+# its own subshell, like every other token.
+#
+# Nothing here touches an agent's home, gateway, config or jobs. A change to
+# the plist reloads the backup daemon only, and loading it never starts a run.
+
+- name: The backup runs on the Command Line Tools' Python.
+  ansible.builtin.stat:
+    path: /usr/bin/python3
+  register: hermes_backup_python
+
+- name: Find restic.
+  ansible.builtin.stat:
+    path: "{{ hermes_backup_restic }}"
+  register: hermes_backup_restic_bin
+
+- name: Stop unless both are installed.
+  ansible.builtin.assert:
+    that:
+      - hermes_backup_python.stat.exists
+      - hermes_backup_restic_bin.stat.exists
+    fail_msg: >-
+      Needs /usr/bin/python3 (the Command Line Tools) and {{ hermes_backup_restic }}.
+      restic is in hermes_brew_packages: run `--tags packages` first.
+    quiet: true
+
+# 0711 on the state dir: each agent must reach its own staging folder below it
+# (staging/<user>, 0700, the agent's) without being able to list anything.
+- name: Backup directories.
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: wheel
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ hermes_backup_script | dirname }}", mode: "0755" }
+    - { path: "{{ hermes_backup_etc }}", mode: "0700" }
+    - { path: "{{ hermes_backup_state_dir }}", mode: "0711" }
+    - { path: "{{ hermes_backup_state_dir }}/cache", mode: "0700" }
+  become: true
+
+- name: Install the backup script.
+  ansible.builtin.copy:
+    src: hermes-backup.py
+    dest: "{{ hermes_backup_script }}"
+    owner: root
+    group: wheel
+    mode: "0755"
+    validate: /usr/bin/python3 -I -c "import ast, sys; ast.parse(open(sys.argv[1]).read())" %s
+  become: true
+
+- name: Backup configuration (agents, paths, retention; no secrets).
+  ansible.builtin.template:
+    src: hermes-backup.json.j2
+    dest: "{{ hermes_backup_etc }}/config.json"
+    owner: root
+    group: wheel
+    mode: "0600"
+  become: true
+
+# The host's own SFTP identity on the NAS: a one-time authorisation, like the
+# agent's homelab key in ssh.yml. Generated here and never leaves the host; the
+# nightly backup carries no copy of it, because a rebuilt host simply gets a
+# new key and the NAS user a new authorized_keys line.
+- name: Generate the backup's SSH key.
+  community.crypto.openssh_keypair:
+    path: "{{ hermes_backup_etc }}/id_ed25519"
+    type: ed25519
+    comment: "hermes-backup@mac-mini"
+    owner: root
+    group: wheel
+    mode: "0600"
+  become: true
+  register: hermes_backup_key
+
+- name: Show the public key to authorise for the NAS backup user.
+  ansible.builtin.debug:
+    msg: "{{ hermes_backup_key.public_key | default('(check mode: no key yet)') }}"
+
+- name: SSH settings for the NAS.
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ hermes_backup_etc }}/{{ item.dest }}"
+    owner: root
+    group: wheel
+    mode: "0600"
+  loop:
+    - { src: hermes-backup.ssh_config.j2, dest: ssh_config }
+    - { src: hermes-backup.known_hosts.j2, dest: known_hosts }
+  become: true
+
+- name: Place the restic password and the Kuma push URL from 1Password, root-only.
+  ansible.builtin.copy:
+    content: >-
+      {{ lookup('community.general.onepassword', hermes_backup.op_item,
+      field=item.field, vault=hermes_backup.op_vault) | trim }}
+    dest: "{{ hermes_backup_etc }}/{{ item.dest }}"
+    owner: root
+    group: wheel
+    mode: "0600"
+  loop:
+    - { field: "{{ hermes_backup.op_password_field }}", dest: restic_password }
+    - { field: "{{ hermes_backup.op_push_url_field }}", dest: push_url }
+  loop_control:
+    label: "{{ item.dest }}"
+  become: true
+  no_log: true
+
+# restic 0.17 and later exit 10 when the repository does not exist, and only
+# then is it initialised here. Any other failure stops the run: on a first
+# deploy that is usually the key above, not yet authorised on the NAS.
+- name: Check the restic repository.
+  ansible.builtin.command:
+    argv:
+      - "{{ hermes_backup_restic }}"
+      - -o
+      - "sftp.command=/usr/bin/ssh -F {{ hermes_backup_etc }}/ssh_config {{ hermes_backup_ssh_alias }} -s sftp"
+      - cat
+      - config
+  environment: &hermes_backup_restic_env
+    RESTIC_REPOSITORY: "sftp:{{ hermes_backup_ssh_alias }}:{{ hermes_backup.repo_path }}"
+    RESTIC_PASSWORD_FILE: "{{ hermes_backup_etc }}/restic_password"
+    RESTIC_CACHE_DIR: "{{ hermes_backup_state_dir }}/cache"
+  register: hermes_backup_repo
+  changed_when: false
+  failed_when: hermes_backup_repo.rc not in [0, 10]
+  become: true
+  when: not ansible_check_mode
+
+- name: Initialise the restic repository.
+  ansible.builtin.command:
+    argv:
+      - "{{ hermes_backup_restic }}"
+      - -o
+      - "sftp.command=/usr/bin/ssh -F {{ hermes_backup_etc }}/ssh_config {{ hermes_backup_ssh_alias }} -s sftp"
+      - init
+  environment: *hermes_backup_restic_env
+  become: true
+  when:
+    - not ansible_check_mode
+    - hermes_backup_repo.rc | default(0) == 10
+
+- name: Rotate the backup's logs with newsyslog.
+  ansible.builtin.template:
+    src: hermes-backup.newsyslog.conf.j2
+    dest: /etc/newsyslog.d/hermes-backup.conf
+    owner: root
+    group: wheel
+    mode: "0644"
+  become: true
+
+- name: Install the backup LaunchDaemon.
+  ansible.builtin.template:
+    src: com.titanmanor.hermes-backup.plist.j2
+    dest: /Library/LaunchDaemons/com.titanmanor.hermes-backup.plist
+    owner: root
+    group: wheel
+    mode: "0644"
+  become: true
+  notify: Reload hermes backup
+
+# Load, never start: the launchd module's `started` would run a backup there
+# and then. The first run is a manual step (hermes-host.md).
+- name: Is the backup daemon loaded?
+  ansible.builtin.command: launchctl print system/com.titanmanor.hermes-backup
+  register: hermes_backup_loaded
+  changed_when: false
+  failed_when: false
+  become: true
+  when: not ansible_check_mode
+
+- name: Load the backup daemon.
+  ansible.builtin.command: launchctl bootstrap system /Library/LaunchDaemons/com.titanmanor.hermes-backup.plist
+  become: true
+  when:
+    - not ansible_check_mode
+    - hermes_backup_loaded.rc | default(0) != 0

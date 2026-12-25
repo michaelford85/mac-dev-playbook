@@ -1444,12 +1444,13 @@ mode, so every later task that runs as that user fails.
 | --- | --- |
 | `power` | `pmset`: no sleep, display sleep 10 min, auto-restart after power loss, wake on LAN. Raises the GPU wired-memory limit (`iogpu.wired_limit_mb`) and installs a boot-time LaunchDaemon to reapply it, since `sysctl` does not persist |
 | `user` | A hidden, non-admin account for the selected agent (`hermes`, or `lucius`), with no password and a `0700` home. It cannot log in at the login window and has no access to my Keychain, Dropbox, 1Password, browser profiles or SMB mounts — nor to the other agent's home |
-| `packages` | `ollama`, `podman` and the `docker` CLI, installed into my Homebrew (the binaries are world-executable, so `hermes` runs them without owning Homebrew) |
+| `packages` | `ollama`, `podman`, the `docker` CLI and `restic`, installed into my Homebrew (the binaries are world-executable, so `hermes` runs them without owning Homebrew) |
 | `ollama` | Ollama as a LaunchDaemon running as `hermes`, bound to localhost only, one model loaded at a time with a 5-minute keep-alive. Pulls the local model and creates a 64k-context alias of it |
 | `podman` | A Podman VM for `hermes`, started at boot by a LaunchDaemon. This is the sandbox for Alfred's tool commands; it is host-level and stays his, and an agent whose entry sets `sandbox: false` skips this tag entirely |
 | `sandbox` | Builds `localhost/hermes-sandbox` in the Podman VM: `python:3.11-slim` plus `openssh-client`, `curl` and `jq`. Rebuilt only when its Containerfile changes |
 | `agent` | Installs Hermes as the selected agent's user, renders its `~/.hermes/config.yaml` and `~/.hermes/.env` (secrets from that agent's 1Password vault), and runs its own gateway as a LaunchDaemon |
 | `ssh` | Generates an ed25519 key for the agent and prints the public key, for read-only homelab access. Skipped for an agent with no `ssh_hosts`, which is why Lucius has no `.ssh` directory at all |
+| `backup` | Host-level, and only on an explicit `--tags backup` with its own token: the nightly encrypted backup of both agents' state to the NAS. See [Nightly state backup](#nightly-state-backup) |
 
 Every service is a **LaunchDaemon with `UserName` set to an agent's account**, not a
 LaunchAgent. LaunchAgents only run while their user is logged in, and neither agent ever
@@ -1754,6 +1755,9 @@ These live outside the repo:
 - **A `#morning` Slack channel** with Lucius in it, its ID in the gitignored `inventory`
   as `lucius_morning_chat_id`, and the two Google addresses there too as
   `lucius_google_personal_email` and `lucius_google_workspace_email`.
+- **For the nightly backup**: a 1Password vault `Agent Backup` read by its own
+  service account, an SFTP user and shared folder on the NAS, a Kuma push monitor, and
+  three inventory vars. See [One-time setup](#one-time-setup).
 - **Control node**: the 1Password CLI (`op` 2.18 or later) and the `community.general`
   and `community.crypto` collections from `requirements.yml`.
 
@@ -1857,7 +1861,8 @@ from `memory_plugin_ref`:
    sudo -iu hermes hermes plugins install holographic --ref <memory_plugin_ref> --yes-deps --no-enable --force < /dev/null
    ```
 3. Compare the result with a copy you trust: the other agent's live copy, or the
-   one in an upgrade backup. Nothing but `.hermes-catalog.json` may differ:
+   one in an upgrade backup or the nightly backup. Nothing but `.hermes-catalog.json`
+   may differ:
    ```bash
    sudo diff -r -x .hermes-catalog.json /Users/hermes/.hermes/plugins/holographic /Users/lucius/.hermes/plugins/holographic
    sudo -iu hermes hermes plugins list --plain --no-bundled   # holographic at catalog:community@<first 8 of the ref>
@@ -1873,6 +1878,187 @@ from `memory_plugin_ref`:
 If you move `memory_plugin_ref` to the catalog's current pin instead, the install
 passes without `--force`. That is a plugin upgrade, though: test it the way C2 in
 `hermes-upgrade-1.0.3.md` tested Hermes, not on a rebuild day.
+
+---
+
+## Nightly state backup
+
+Everything the role writes comes back from git and 1Password on a rebuild. What
+does not is what the agents built up themselves and a few one-time
+authorisations: conversation history, Lucius's dismissal notes, the five jobs
+(with their toolsets, skills and delivery targets, which the CLI cannot set),
+Alfred's homelab SSH identity, and the Google credential files as the server
+last rewrote them. Before this existed, the only copies were the upgrade
+tarballs in `/var/db/hermes-upgrade-backup/`, on the same disk.
+
+`com.titanmanor.hermes-backup` is a root LaunchDaemon, outside both agents, that
+runs [`hermes-backup.py`](roles/hermes_host/files/hermes-backup.py) at 03:30:
+
+1. For each agent, **as that agent** (`sudo -n -u`), it copies the paths in
+   `hermes_backup.paths` into `/var/db/hermes-backup/staging/<user>/`. Every
+   SQLite database is copied with SQLite's online backup API, from a read-only
+   connection where SQLite allows one, and the copy must pass
+   `PRAGMA quick_check`. No gateway is paused. Running as the agent means no file
+   in an agent's home can end up owned by root; the one visible effect is that a
+   closed WAL database (Alfred's `memory_store.db`, today) gains the empty `-wal`
+   and `-shm` files any reader creates, owned by the agent.
+2. It backs the staging tree up with restic, to the NAS over SFTP, as host
+   `mac-mini-agents` with tag `nightly`.
+3. It keeps 14 daily, 8 weekly and 6 monthly snapshots. On Sundays it also prunes
+   and reads back 10% of the data (`restic check --read-data-subset`).
+4. It deletes the staging tree and reports to its own Uptime Kuma push monitor,
+   `down` with the reason on any failure.
+
+Its log is `/var/log/hermes-backup.log`. It never writes inside an agent's home
+and never touches a gateway, a job or a config file.
+
+**What is in it**, per agent, relative to the home: `memories/`,
+`memory_store.db`, `state.db`, `kanban.db`, `sessions/`, `cron/` (jobs,
+deliveries, executions, output), `SOUL.md`, `config.yaml` (to compare, not to
+restore), the skill lock and curator files, `state/rich_sent_index.json`,
+`spawn-ledger.json`, `source-checks/`, `plugins/holographic` with its install
+metadata, `google-credentials/`, `logs/`, `~/.hermes-state` and `~/.ssh`. About
+25 MB a night before deduplication, most of it the two `state.db` files.
+
+**What is not**, on purpose: `.env` and `auth.json` (1Password is their source,
+and a backup without them is one less copy of every API key), the Hermes code,
+`installs/`, `tools/`, `cache/`, Ollama's models and the Podman VM (the role
+rebuilds all of them), and the backup's own SFTP key (a rebuilt host gets a new
+one). Lucius's `state.db` and logs do hold mail and calendar snippets: restic
+encrypts everything before it leaves the mini, and the NAS and S3 only ever see
+ciphertext.
+
+**Why not `hermes backup`.** Hermes has its own archive command, and its
+exclusion list is maintained upstream, which is its real advantage: a new
+release that adds state is covered without anyone noticing. It also puts `.env`
+and `auth.json` in the archive, writes zip files into the agent's home, and knows
+nothing of `~/.hermes-state` or `~/.ssh`. The explicit list is the price of
+leaving secrets out, so **review `hermes_backup.paths` on every Hermes upgrade.**
+
+### One-time setup
+
+- **The NAS.** A dedicated shared folder, `agent_backups`, and a local user
+  `agent-backup` with read/write on that folder only, SFTP allowed, and no other
+  application. Add the folder to the existing Cloud Sync task to S3 (upload only,
+  never delete), so an offsite copy follows without another job. Deletions do not
+  propagate, so the S3 copy keeps pruned data; at a few MB a night that does not
+  matter. Check the path the SFTP server shows for the folder: the role expects
+  `/agent_backups/restic` (`hermes_backup.repo_path`).
+- **1Password.** A vault `Agent Backup` with one item, `Agent Backup`, and two
+  fields: `restic_password` (long and random; also keep a copy in your own vault,
+  because a restore must not depend on the service account) and
+  `kuma_backup_push_url`. A service account with read-only access to that vault
+  and nothing else. Neither agent's vault holds the key, because one backup
+  holds both agents' data.
+- **Uptime Kuma.** A push monitor with a heartbeat interval of 26 hours.
+- **The inventory**, as `macmini` group vars: `hermes_backup_sftp_host` (the NAS
+  address), `hermes_backup_sftp_host_key` (the output of
+  `ssh-keyscan -t ed25519 <nas>` without its first field, checked against the
+  key DSM shows), and `hermes_backup_sftp_port` if it is not 22.
+
+### Deploying it
+
+`restic` is in `hermes_brew_packages`, so it arrives with `--tags packages`,
+which needs no token. The backup itself runs **only** on an explicit
+`--tags backup`: the tag `never` keeps it out of full runs and `--tags hermes`
+runs, whose tokens could not read its vault anyway.
+
+```bash
+ansible-playbook hermes-host.yml --tags packages
+( read -rsp "Paste the Agent Backup token, then Enter: " OP_SERVICE_ACCOUNT_TOKEN; echo; export OP_SERVICE_ACCOUNT_TOKEN
+  ansible-playbook hermes-host.yml --tags backup --diff )
+```
+
+The first run prints the host's new public key and then stops at "Check the
+restic repository", because the NAS does not know the key yet. Add it to the
+`agent-backup` user's `authorized_keys` on the NAS and run the same command
+again: it initialises the repository (restic exits 10 for a repository that does
+not exist, and only then) and loads the daemon. Loading never starts a run.
+
+### First run and checking it
+
+Before the first night, stage once without restic and look at what would go:
+
+```bash
+sudo /usr/bin/python3 -I /usr/local/libexec/hermes-backup.py \
+  --config /usr/local/etc/hermes-backup/config.json --dry-run --keep-staging
+sudo tail -5 /var/log/hermes-backup.log
+sudo du -sh /var/db/hermes-backup/staging/*
+sudo rm -rf /var/db/hermes-backup/staging   # it holds plaintext copies
+```
+
+Then either wait for 03:30 or start one real run with
+`sudo launchctl kickstart system/com.titanmanor.hermes-backup`. Afterwards:
+
+```bash
+sudo tail -5 /var/log/hermes-backup.log
+sudo launchctl print system/com.titanmanor.hermes-backup | grep -E 'state =|last exit'
+sudo env RESTIC_REPOSITORY=sftp:agent-backup-nas:/agent_backups/restic \
+  RESTIC_PASSWORD_FILE=/usr/local/etc/hermes-backup/restic_password \
+  RESTIC_CACHE_DIR=/var/db/hermes-backup/cache \
+  /opt/homebrew/bin/restic -o 'sftp.command=/usr/bin/ssh -F /usr/local/etc/hermes-backup/ssh_config agent-backup-nas -s sftp' snapshots
+```
+
+Once a quarter, restore the latest snapshot somewhere scratch, run
+`PRAGMA integrity_check` on each `.db`, and compare `cron/jobs.json` and
+`memories/MEMORY.md` with the live files. A backup nobody has restored is a hope.
+
+### Restoring
+
+Onto a host where the role has already run for both agents, on the **same pinned
+Hermes commit** the snapshot was taken on (`state.db` carries a schema version):
+
+1. Stop both gateways, so nothing rewrites `jobs.json` or a database underneath
+   the restore:
+   ```bash
+   sudo launchctl bootout system/com.titanmanor.hermes-gateway
+   sudo launchctl bootout system/com.titanmanor.lucius-gateway
+   ```
+2. Restore into a scratch folder. On a rebuilt host the backup daemon's own key
+   is new, so authorise it on the NAS first, or restore from the controller with
+   your own NAS login and the password from your vault:
+   ```bash
+   sudo env RESTIC_REPOSITORY=... RESTIC_PASSWORD_FILE=... restic -o 'sftp.command=...' \
+     restore latest:/var/db/hermes-backup/staging --target /var/tmp/agent-restore
+   ```
+3. Put each agent's tree back, owned by that agent. The role does not pin UIDs,
+   so copy by name, never by number. `config.yaml` stays the role's:
+   ```bash
+   sudo rsync -a --exclude .hermes/config.yaml /var/tmp/agent-restore/hermes/ /Users/hermes/ && sudo chown -R hermes:staff /Users/hermes/.hermes /Users/hermes/.hermes-state /Users/hermes/.ssh
+   sudo rsync -a --exclude .hermes/config.yaml /var/tmp/agent-restore/lucius/ /Users/lucius/ && sudo chown -R lucius:staff /Users/lucius/.hermes
+   sudo rm -rf /var/tmp/agent-restore
+   ```
+4. Start the gateways with `launchctl bootstrap`, then run the toolset guard for
+   both agents. `hermes cron list` as each user must show the same five job IDs,
+   with the toolsets, skills, delivery targets and `wrap_response` the backup
+   had. Do not run a job by hand to test it; the next scheduled run is the test.
+
+Restoring `jobs.json` is what keeps the job IDs, and with them every reference
+in `hermes-jobs/`. Recreated by hand, each job gets a new ID and needs its
+`enabled_toolsets` set through the gateway API again.
+
+### Rebuilding on new hardware
+
+Rough times, for a new Mac mini or Mac Studio running both agents:
+
+| Step | Time |
+| --- | --- |
+| If the old mini still runs, stop both its gateways **first**: two gateways on one Slack app both answer, and both run every job | 5 min |
+| macOS setup, admin account, Remote Login, updates; decide FileVault; `sudo mdutil -i off /` (no playbook sets either) | 1 to 2 h |
+| Update the host in the inventory; authorise the controller's SSH key | 15 min |
+| `main.yml --limit macmini` (Homebrew, which the agent stack installs into) | 45 to 90 min |
+| `hermes-host.yml` for Alfred, tag by tag as in [On a fresh mini](#on-a-fresh-mini); it stops at the Holographic check, so do [Holographic on a rebuild](#holographic-on-a-rebuild), comparing against the copy in the backup | 1.5 to 2 h |
+| `hermes-host.yml -e hermes_agent=lucius`, same Holographic step | 45 min |
+| `--tags packages`, then `--tags backup` with the Agent Backup token; authorise the new key on the NAS | 20 min |
+| Restore, as above | 30 min |
+| Alfred's SSH: the restored key and `known_hosts` work as they are. Only without a backup: authorise the new key with `setup-hermes-ro.sh` on infra01 and seed `known_hosts` after checking the fingerprint | 0 to 20 min |
+| Check: guard, a Slack message to each agent, the watchdog's push; the next morning, the 07:30 to 08:00 runs | 30 min, then the next morning |
+
+About one working day, plus the next morning. What stays manual either way:
+macOS itself, FileVault and its unlock after a power cut, Spotlight off, the
+Holographic `--force` review, pasting each service-account token, and the NAS
+key. Google consent in a browser (`hermes-google-oauth.py`) is needed only if a
+refresh token was revoked, and Slack only if a token was rotated.
 
 ---
 

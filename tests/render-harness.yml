@@ -25,6 +25,8 @@
     hermes_infra01_host: infra01.invalid
     lucius_google_personal_email: personal@dummy.invalid
     lucius_google_workspace_email: workspace@dummy.invalid
+    hermes_backup_sftp_host: nas.invalid
+    hermes_backup_sftp_host_key: ssh-ed25519 AAAADUMMYHOSTKEY
   tasks:
     - name: Load the role's per-agent resolution.
       ansible.builtin.include_vars:
@@ -91,6 +93,13 @@
         - hermes-watchdog.json.j2
         - hermes-watchdog.newsyslog.conf.j2
         - com.titanmanor.hermes-watchdog.plist.j2
+        # Host-level and deployed only on `--tags backup`, but rendered here
+        # for both agents for the same reason as the watchdog.
+        - hermes-backup.json.j2
+        - hermes-backup.ssh_config.j2
+        - hermes-backup.known_hosts.j2
+        - hermes-backup.newsyslog.conf.j2
+        - com.titanmanor.hermes-backup.plist.j2
 
     - name: Record the SOUL block, which is a var and not a template.
       ansible.builtin.copy:

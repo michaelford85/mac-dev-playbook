@@ -1,0 +1,2 @@
+{% set port = hermes_backup_sftp_port | default(22) | int %}
+{{ hermes_backup_sftp_host if port == 22 else '[' ~ hermes_backup_sftp_host ~ ']:' ~ port }} {{ hermes_backup_sftp_host_key }}
