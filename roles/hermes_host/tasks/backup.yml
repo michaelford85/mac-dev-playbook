@@ -23,14 +23,20 @@
     path: "{{ hermes_backup_restic }}"
   register: hermes_backup_restic_bin
 
-- name: Stop unless both are installed.
+- name: Stop unless both are installed and the inventory names the NAS.
   ansible.builtin.assert:
     that:
       - hermes_backup_python.stat.exists
       - hermes_backup_restic_bin.stat.exists
+      - hermes_backup_sftp_host is defined
+      - hermes_backup_sftp_host_key is defined
+      - hermes_backup_sftp_user is defined
+      - hermes_backup_repo_path is defined
     fail_msg: >-
       Needs /usr/bin/python3 (the Command Line Tools) and {{ hermes_backup_restic }}.
-      restic is in hermes_brew_packages: run `--tags packages` first.
+      restic is in hermes_brew_packages: run `--tags packages` first. The
+      inventory must define hermes_backup_sftp_host, hermes_backup_sftp_host_key,
+      hermes_backup_sftp_user and hermes_backup_repo_path.
     quiet: true
 
 # 0711 on the state dir: each agent must reach its own staging folder below it
@@ -128,7 +134,7 @@
       - cat
       - config
   environment: &hermes_backup_restic_env
-    RESTIC_REPOSITORY: "sftp:{{ hermes_backup_ssh_alias }}:{{ hermes_backup.repo_path }}"
+    RESTIC_REPOSITORY: "sftp:{{ hermes_backup_ssh_alias }}:{{ hermes_backup_repo_path }}"
     RESTIC_PASSWORD_FILE: "{{ hermes_backup_etc }}/restic_password"
     RESTIC_CACHE_DIR: "{{ hermes_backup_state_dir }}/cache"
   register: hermes_backup_repo

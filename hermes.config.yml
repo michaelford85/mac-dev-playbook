@@ -575,10 +575,14 @@ hermes_watchdog_log: /var/log/hermes-watchdog.log
 # that reads op_vault and nothing else: one backup holds both agents' data, so
 # its key belongs to neither agent's vault.
 #
-# The NAS address and its SSH host key are in the gitignored inventory, as
-# hermes_backup_sftp_host and hermes_backup_sftp_host_key (the key type and the
-# key, without the host name: `ssh-keyscan -t ed25519 <nas>` minus its first
-# field), plus hermes_backup_sftp_port if it is not 22.
+# Everything that names the NAS is in the gitignored inventory, never here:
+#   hermes_backup_sftp_host      the NAS address
+#   hermes_backup_sftp_host_key  key type and key, without the host name
+#                                (`ssh-keyscan -t ed25519 <nas>` minus its first field)
+#   hermes_backup_sftp_user      the SFTP-only NAS user (read/write on one share)
+#   hermes_backup_repo_path      the repository as the NAS's SFTP server shows it,
+#                                /<share>/<folder>/restic
+#   hermes_backup_sftp_port      only if it is not 22
 hermes_backup:
   enabled: true
   agents: [alfred, lucius]
@@ -586,10 +590,6 @@ hermes_backup:
   op_item: Agent Backup
   op_password_field: restic_password
   op_push_url_field: kuma_backup_push_url
-  sftp_user: agent-backup
-  # As the NAS's SFTP server shows it: a dedicated shared folder, so the backup
-  # user can write there and nowhere else.
-  repo_path: /agent_backups/restic
   # A fixed name rather than the hostname, so a rebuilt Mac finds its snapshots.
   restic_host: mac-mini-agents
   # 03:30: hours clear of the 07:30 to 08:00 jobs and of any deploy window.

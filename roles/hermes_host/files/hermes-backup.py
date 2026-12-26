@@ -180,8 +180,11 @@ def _clean(staging, state_dir):
 
 
 def run(cfg, log, dry, keep_staging):
-    staging = cfg["staging_dir"]
-    _clean(staging, cfg["state_dir"])
+    # Resolved, because /var is a symlink to /private/var on macOS: the path
+    # restic stores, and a restore names, then has no symlink in it.
+    staging = os.path.realpath(cfg["staging_dir"])
+    state_dir = os.path.realpath(cfg["state_dir"])
+    _clean(staging, state_dir)
     # 0711: each agent can reach its own folder below, and list nothing.
     os.mkdir(staging, 0o711)
     os.chmod(staging, 0o711)
@@ -247,7 +250,7 @@ def run(cfg, log, dry, keep_staging):
         return "snapshot %s" % snap
     finally:
         if not keep_staging:
-            _clean(staging, cfg["state_dir"])
+            _clean(staging, state_dir)
 
 
 def main():

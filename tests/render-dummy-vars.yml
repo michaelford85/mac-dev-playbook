@@ -16,3 +16,5 @@ lucius_slack_scope_id: T_DUMMY_SCOPE
 hermes_infra01_host: infra01.invalid
 hermes_backup_sftp_host: nas.invalid
 hermes_backup_sftp_host_key: ssh-ed25519 AAAADUMMYHOSTKEY
+hermes_backup_sftp_user: backup-dummy
+hermes_backup_repo_path: /dummy_share/backups/restic

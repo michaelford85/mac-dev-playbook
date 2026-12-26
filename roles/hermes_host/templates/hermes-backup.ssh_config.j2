@@ -1,10 +1,10 @@
 # {{ ansible_managed }}
-# Used only by hermes-backup.py, through restic's sftp.command. The address and
-# the NAS host key come from the gitignored inventory.
+# Used only by hermes-backup.py, through restic's sftp.command. The address, the
+# user and the NAS host key come from the gitignored inventory.
 Host {{ hermes_backup_ssh_alias }}
   HostName {{ hermes_backup_sftp_host }}
   Port {{ hermes_backup_sftp_port | default(22) }}
-  User {{ hermes_backup.sftp_user }}
+  User {{ hermes_backup_sftp_user }}
   IdentityFile {{ hermes_backup_etc }}/id_ed25519
   IdentitiesOnly yes
   UserKnownHostsFile {{ hermes_backup_etc }}/known_hosts

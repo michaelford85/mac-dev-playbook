@@ -8,7 +8,7 @@
 {{ {'agents': agents,
     'paths': hermes_backup.paths,
     'restic': hermes_backup_restic,
-    'repository': 'sftp:' ~ hermes_backup_ssh_alias ~ ':' ~ hermes_backup.repo_path,
+    'repository': 'sftp:' ~ hermes_backup_ssh_alias ~ ':' ~ hermes_backup_repo_path,
     'sftp_command': '/usr/bin/ssh -F ' ~ hermes_backup_etc ~ '/ssh_config ' ~ hermes_backup_ssh_alias ~ ' -s sftp',
     'password_file': hermes_backup_etc ~ '/restic_password',
     'push_url_file': hermes_backup_etc ~ '/push_url',

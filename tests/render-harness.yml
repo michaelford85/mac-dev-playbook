@@ -27,6 +27,8 @@
     lucius_google_workspace_email: workspace@dummy.invalid
     hermes_backup_sftp_host: nas.invalid
     hermes_backup_sftp_host_key: ssh-ed25519 AAAADUMMYHOSTKEY
+    hermes_backup_sftp_user: backup-dummy
+    hermes_backup_repo_path: /dummy_share/backups/restic
   tasks:
     - name: Load the role's per-agent resolution.
       ansible.builtin.include_vars:

@@ -1937,24 +1937,31 @@ leaving secrets out, so **review `hermes_backup.paths` on every Hermes upgrade.*
 
 ### One-time setup
 
-- **The NAS.** A dedicated shared folder, `agent_backups`, and a local user
-  `agent-backup` with read/write on that folder only, SFTP allowed, and no other
-  application. Add the folder to the existing Cloud Sync task to S3 (upload only,
-  never delete), so an offsite copy follows without another job. Deletions do not
-  propagate, so the S3 copy keeps pruned data; at a few MB a night that does not
-  matter. Check the path the SFTP server shows for the folder: the role expects
-  `/agent_backups/restic` (`hermes_backup.repo_path`).
+- **The NAS.** A dedicated shared folder and a local user with read/write on
+  that folder only, No Access on every other share, SFTP allowed, and DSM and
+  every other application denied. Enable User Home, so the user has a home to
+  hold its `.ssh/authorized_keys` for key sign-in. Add the folder to the existing
+  Cloud Sync task to S3 (upload only, never delete), so an offsite copy follows
+  without another job. Deletions do not propagate, so the S3 copy keeps pruned
+  data; at a few MB a night that does not matter. The repository path is the one
+  the SFTP server shows, `/<share>/<folder>/restic`.
 - **1Password.** A vault `Agent Backup` with one item, `Agent Backup`, and two
   fields: `restic_password` (long and random; also keep a copy in your own vault,
   because a restore must not depend on the service account) and
   `kuma_backup_push_url`. A service account with read-only access to that vault
   and nothing else. Neither agent's vault holds the key, because one backup
   holds both agents' data.
+  Store the push URL **without** its query string (it ends in
+  `/api/push/<token>`): the script replaces any query with its own `status`,
+  `msg` and `ping`.
 - **Uptime Kuma.** A push monitor with a heartbeat interval of 26 hours.
-- **The inventory**, as `macmini` group vars: `hermes_backup_sftp_host` (the NAS
-  address), `hermes_backup_sftp_host_key` (the output of
-  `ssh-keyscan -t ed25519 <nas>` without its first field, checked against the
-  key DSM shows), and `hermes_backup_sftp_port` if it is not 22.
+- **The inventory**, as `macmini` group vars, because each of them names the NAS:
+  `hermes_backup_sftp_host` (the NAS address), `hermes_backup_sftp_host_key` (the
+  output of `ssh-keyscan -t ed25519 <nas>` without its first field, its
+  fingerprint checked against the NAS's own), `hermes_backup_sftp_user` (the SFTP
+  user above), `hermes_backup_repo_path` (the repository path above), and
+  `hermes_backup_sftp_port` if it is not 22. The play stops early if any of the
+  first four is missing.
 
 ### Deploying it
 
@@ -1971,7 +1978,7 @@ ansible-playbook hermes-host.yml --tags packages
 
 The first run prints the host's new public key and then stops at "Check the
 restic repository", because the NAS does not know the key yet. Add it to the
-`agent-backup` user's `authorized_keys` on the NAS and run the same command
+backup user's `~/.ssh/authorized_keys` on the NAS and run the same command
 again: it initialises the repository (restic exits 10 for a repository that does
 not exist, and only then) and loads the daemon. Loading never starts a run.
 
@@ -1987,21 +1994,57 @@ sudo du -sh /var/db/hermes-backup/staging/*
 sudo rm -rf /var/db/hermes-backup/staging   # it holds plaintext copies
 ```
 
-Then either wait for 03:30 or start one real run with
-`sudo launchctl kickstart system/com.titanmanor.hermes-backup`. Afterwards:
+restic as the daemon runs it, for the commands below (the repository URL comes
+from the root-only `config.json`, so it is never typed or tracked):
 
 ```bash
-sudo tail -5 /var/log/hermes-backup.log
-sudo launchctl print system/com.titanmanor.hermes-backup | grep -E 'state =|last exit'
-sudo env RESTIC_REPOSITORY=sftp:agent-backup-nas:/agent_backups/restic \
+rr() { sudo env RESTIC_REPOSITORY="$(sudo /usr/bin/python3 -I -c 'import json; print(json.load(open("/usr/local/etc/hermes-backup/config.json"))["repository"])')" \
   RESTIC_PASSWORD_FILE=/usr/local/etc/hermes-backup/restic_password \
-  RESTIC_CACHE_DIR=/var/db/hermes-backup/cache \
-  /opt/homebrew/bin/restic -o 'sftp.command=/usr/bin/ssh -F /usr/local/etc/hermes-backup/ssh_config agent-backup-nas -s sftp' snapshots
+  RESTIC_CACHE_DIR=/var/db/hermes-backup/cache HOME=/var/root \
+  /opt/homebrew/bin/restic -o 'sftp.command=/usr/bin/ssh -F /usr/local/etc/hermes-backup/ssh_config agent-backup-nas -s sftp' "$@"; }
 ```
 
-Once a quarter, restore the latest snapshot somewhere scratch, run
-`PRAGMA integrity_check` on each `.db`, and compare `cron/jobs.json` and
-`memories/MEMORY.md` with the live files. A backup nobody has restored is a hope.
+Then either wait for 03:30, or start one real run that keeps its staging tree,
+which the restore check below compares against:
+
+```bash
+sudo /usr/bin/python3 -I /usr/local/libexec/hermes-backup.py \
+  --config /usr/local/etc/hermes-backup/config.json --keep-staging
+sudo tail -5 /var/log/hermes-backup.log        # "snapshot <id>: ..."
+rr snapshots
+rr stats --mode raw-data                         # the repository's size on the NAS
+rr check --read-data                             # the whole repository, while it is small
+```
+
+After a night, the daemon's own run: `sudo tail -5 /var/log/hermes-backup.log`
+and `sudo launchctl print system/com.titanmanor.hermes-backup | grep -E 'state =|last exit'`.
+
+### Restore check
+
+After the first real backup, then once a quarter: restore a snapshot as root into
+a scratch folder and compare every file's checksum with the staging tree that
+run backed up. Compare against **that run's** staging tree (`--keep-staging`
+above): a tree staged later differs in every file the agents wrote in between
+(`state.db`, logs, `cron/output`), which says nothing about the backup.
+
+```bash
+SNAP=<id from the log>
+R=/var/tmp/agent-restore-check
+S=/private/var/db/hermes-backup/staging
+sudo install -d -m 0700 -o root -g wheel "$R"
+rr restore "$SNAP:$S" --target "$R"
+sums() { sudo /bin/sh -c 'cd "$1" && find . -type f -print0 | sort -z | xargs -0 shasum -a 256' sh "$1"; }
+diff <(sums "$S") <(sums "$R") && echo "match: $(sums "$R" | wc -l) files"
+sudo stat -f '%N %Su %Sp' "$R"/* "$S"/*          # each agent's tree still its own, 0700
+sudo find "$R" -name '*.db' -exec /usr/bin/python3 -I -c 'import sqlite3, sys
+for f in sys.argv[1:]:
+    print(f, sqlite3.connect("file:%s?immutable=1" % f, uri=True).execute("PRAGMA integrity_check").fetchone()[0])' {} +
+sudo rm -rf "$R" "$S"                              # both hold plaintext copies
+```
+
+`diff` prints nothing and the line `match: N files` follows; every database
+reports `ok`. Anything else is a failed backup, whatever the log says. A backup
+nobody has restored is a hope.
 
 ### Restoring
 
@@ -2018,8 +2061,7 @@ Hermes commit** the snapshot was taken on (`state.db` carries a schema version):
    is new, so authorise it on the NAS first, or restore from the controller with
    your own NAS login and the password from your vault:
    ```bash
-   sudo env RESTIC_REPOSITORY=... RESTIC_PASSWORD_FILE=... restic -o 'sftp.command=...' \
-     restore latest:/var/db/hermes-backup/staging --target /var/tmp/agent-restore
+   rr restore latest:/private/var/db/hermes-backup/staging --target /var/tmp/agent-restore   # rr: see "First run"
    ```
 3. Put each agent's tree back, owned by that agent. The role does not pin UIDs,
    so copy by name, never by number. `config.yaml` stays the role's:
