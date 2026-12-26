@@ -445,6 +445,10 @@ token and the mail runs in an isolated job without it, which is what
 The rule is satisfied by the job's `enabled_toolsets`, not by an instruction, which is
 the distinction the paragraph above was drawing.
 
+**Since then:** the isolation is in force. Every job of both agents has its own
+`enabled_toolsets`, and `morning-brief` is installed (daily 07:40, `mcp-google` and
+nothing else), as read back from both `jobs.json` files on 2026-12-26.
+
 ### Lucius reads mail, and what keeps it apart
 
 Read-only Gmail and Calendar, both of Michael's own Google accounts (personal and
@@ -742,6 +746,10 @@ record `git describe` before and after, run the `tools list` and Slack-scope che
 above, re-resolve every job's `enabled_toolsets` with `_resolve_cron_enabled_toolsets`,
 and re-check the two hardcoded 5-second `docker version` probes described in the
 `morning-digest` notes, which neither v0.23.6 nor v1.0.0 changes.
+
+**Since then:** the upgrade is done. Both agents run **v1.0.3** (`0d114645`), Alfred
+since 2026-12-16 and Lucius since 2026-12-17. Each step and check is recorded in
+[`hermes-upgrade-1.0.3.md`](hermes-upgrade-1.0.3.md).
 
 ### A third layer: a job's own toolsets, and the sentinel that makes them work
 
@@ -1074,12 +1082,13 @@ also noted he had not checked the job's current schedule and was going on the fi
 in the question, which is the right instinct about a fact he had no tool to verify.
 
 That sentence exists because of the refusal below, and it is worth being clear about
-what it is: an instruction, not a capability. `cronjob_manage` is still in his
-toolset. Making it a capability would mean dropping `cronjob` from the toolsets he
-keeps — which would also stop him running his own job, so it is the wrong tool for
-this line. The boundary that *is* made of capability is the one that matters more:
-he has no terminal, no file tools and no SSH, so the homelab is out of reach whatever
-he is told.
+what it was when written: an instruction, not a capability. Since 2026-12-02 it is a
+capability too: `cronjob` was removed from his toolsets (see
+[Two layers](#two-layers-and-the-two-platforms-the-allow-list-has-to-name)), so he no
+longer has `cronjob_manage`. That did not stop his jobs, because a scheduled run never
+needed the `cronjob` toolset: the scheduler runs it. The boundary that *is* made of
+capability is the one that matters more: he has no terminal, no file tools and no SSH,
+so the homelab is out of reach whatever he is told.
 
 ### Say what the source said, 2026-12-01
 
@@ -1109,8 +1118,8 @@ reloaded `com.titanmanor.lucius-gateway`, which took PID 26084 → 44726.
 His proof job (`hermes-jobs/lucius/morning-check.md`) was created on 2026-11-29 with
 `hermes cron create` as the `lucius` user, not through Slack. Asked in Slack, he
 declined: his SOUL.md block says he takes no action on anyone's behalf, and creating
-a scheduled job is an action. He has `cronjob_manage` and could have done it; what
-stopped him was the boundary, not the tooling.
+a scheduled job is an action. He had `cronjob_manage` then (it was removed on
+2026-12-02) and could have done it; what stopped him was the boundary, not the tooling.
 
 So "read-only" and "he creates his own proof job" were always in conflict, and the
 conflict surfaced only when he refused. Resolving it by loosening the block was the
@@ -1180,9 +1189,11 @@ each job's prompt is tracked here as well, and the two copies should change toge
 | `morning-digest` | daily, 07:30 | [`hermes-jobs/morning-digest.md`](hermes-jobs/morning-digest.md) |
 | `release-watch` | Mondays, 07:45 | [`hermes-jobs/release-watch.md`](hermes-jobs/release-watch.md) |
 
-`release-watch` also keeps state of its own — the last version it reported for each
-project — in Hermes's memory rather than in any file, so a rebuilt host re-baselines
-on its first run.
+`release-watch` also keeps state of its own: the last version it reported for each
+project, in `/state/release-watch.json` (`~hermes/.hermes-state/release-watch.json` on
+the Mac), plus a `_noticed` key since v1.5.1 (2026-12-21), so an unexplained item is
+not repeated. That file is in the [nightly state backup](#nightly-state-backup), so a
+rebuilt host restored from it does not re-baseline.
 
 ### When a scheduled run goes wrong
 
@@ -1250,7 +1261,7 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
     within 3 minutes, or Hermes logged `delivery error`. Reported as a failure (down).
     Not resent, for the reason Hermes itself gives: a send that may have landed must
     not be replayed.
-  - **Blocked_config, never rerun (since 2026-12-15, not yet deployed):** Hermes refused
+  - **Blocked_config, never rerun (written 2026-12-15, deployed 2026-12-16):** Hermes refused
     the run before dispatch, because its config could not work (no provider API key and
     no fallback, an unready skill, an unconfigured delivery platform, a requested MCP
     toolset that resolved to no tools). It logs only `WARNING cron.scheduler: Job
@@ -1266,7 +1277,7 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
     (its `preflight_alerted` bit), and the watchdog does not count that notice's
     delivery line as a delivery. So after the first day only Kuma is left to say the
     job is still blocked.
-  - **Blocked_prompt, never rerun (since 2026-12-16, not yet deployed):** Hermes's cron
+  - **Blocked_prompt, never rerun (deployed 2026-12-16):** Hermes's cron
     prompt-injection scanner refused the assembled prompt (job prompt, attached skills,
     script or monitor output). Hermes checks this in `_prepare_job_prompt` before it logs
     `Running job`, so the whole run is one line: `WARNING cron.scheduler: Job '<name>'
@@ -1276,7 +1287,7 @@ from `com.titanmanor.hermes-watchdog`, outside both agents, every 5 minutes.
     run, which is reported down with the scanner result and kept open like the others.
     It is not rerun: the same prompt trips the scanner again, and the match may be
     hostile content that a person should read first.
-  - **Blocked_yaml, never rerun (since 2026-12-16, not yet deployed):** the agent's
+  - **Blocked_yaml, never rerun (deployed 2026-12-16):** the agent's
     `~/.hermes/config.yaml` does not parse, so Hermes refuses every cron run rather than
     fall back to defaults that could bill a provider nobody chose. That check is also in
     `_prepare_job_prompt`, before `Running job`: the run is one line, `ERROR
@@ -1829,7 +1840,7 @@ These live outside the repo:
   `lucius_google_personal_email` and `lucius_google_workspace_email`.
 - **For the nightly backup**: a 1Password vault `Agent Backup` read by its own
   service account, an SFTP user and shared folder on the NAS, a Kuma push monitor, and
-  three inventory vars. See [One-time setup](#one-time-setup).
+  four inventory vars (plus the port if it is not 22). See [One-time setup](#one-time-setup).
 - **Control node**: the 1Password CLI (`op` 2.18 or later) and the `community.general`
   and `community.crypto` collections from `requirements.yml`.
 
@@ -1990,7 +2001,9 @@ deliveries, executions, output), `SOUL.md`, `config.yaml` (to compare, not to
 restore), the skill lock and curator files, `state/rich_sent_index.json`,
 `spawn-ledger.json`, `source-checks/`, `plugins/holographic` with its install
 metadata, `google-credentials/`, `logs/`, `~/.hermes-state` and `~/.ssh`. About
-25 MB a night before deduplication, most of it the two `state.db` files.
+95 MB is staged a night before deduplication (Alfred about 45 MB, Lucius about 53 MB),
+most of it the two Holographic copies (about 32 MB each) and the two `state.db` files.
+After the first snapshot restic stores only what changed: 1.3 MiB on the second night.
 
 **What is not**, on purpose: `.env` and `auth.json` (1Password is their source,
 and a backup without them is one less copy of every API key), the Hermes code,
@@ -2158,7 +2171,7 @@ Rough times, for a new Mac mini or Mac Studio running both agents:
 | Step | Time |
 | --- | --- |
 | If the old mini still runs, stop both its gateways **first**: two gateways on one Slack app both answer, and both run every job | 5 min |
-| macOS setup, admin account, Remote Login, updates; decide FileVault; `sudo mdutil -i off /` (no playbook sets either) | 1 to 2 h |
+| macOS setup, admin account, Remote Login, updates; decide FileVault; `sudo mdutil -i off /System/Volumes/Data` (no playbook sets either) | 1 to 2 h |
 | Update the host in the inventory; authorise the controller's SSH key | 15 min |
 | `main.yml --limit macmini` (Homebrew, which the agent stack installs into) | 45 to 90 min |
 | `hermes-host.yml` for Alfred, tag by tag as in [On a fresh mini](#on-a-fresh-mini); it stops at the Holographic check, so do [Holographic on a rebuild](#holographic-on-a-rebuild), comparing against the copy in the backup | 1.5 to 2 h |
