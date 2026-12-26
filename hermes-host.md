@@ -45,16 +45,18 @@ flowchart LR
 
   subgraph nuc["Ansible control node (NUC)"]
     playbook["mac-dev-playbook<br/>hermes-host.yml"]
-    op["1Password CLI<br/>one service account per agent<br/>each reads only its own vault"]
+    op["1Password CLI<br/>one service account per vault<br/>Hermes, Lucius, Agent Backup<br/>each reads only its own vault"]
   end
 
   subgraph mini["Mac mini, always on"]
     subgraph hermesuser["hermes user: hidden, non-admin, no login"]
       gateway["Hermes gateway<br/>LaunchDaemon"]
-      cron["Scheduler<br/>morning-digest 07:30 CT<br/>release-watch Mon 07:45 CT"]
+      cron["Scheduler, one toolset list per job<br/>morning-digest 07:30 CT: terminal<br/>release-watch Mon 07:45 CT: terminal + web"]
+      aweb["Web search + extract<br/>release-watch only"]
       ollama["Ollama<br/>optional local model, localhost only"]
       sshkey[("~/.ssh<br/>agent key + host aliases")]
-      subgraph vm["Podman VM"]
+      subgraph vm["Podman VM, started at boot by a LaunchDaemon"]
+        papi["Podman API service<br/>never idles out, so the<br/>5 s docker probe always answers"]
         sandbox["Tool sandbox container<br/>python:3.11-slim + ssh, curl, jq"]
       end
     end
@@ -66,12 +68,17 @@ flowchart LR
       lgoogle["workspace-mcp<br/>local stdio server, pinned<br/>Gmail + Calendar, read-only"]
       lcreds[("~/.hermes/google-credentials<br/>one file per account, 0600")]
     end
+    subgraph rootd["root daemons"]
+      watchdog["Watchdog, every 5 min<br/>reads both agents' logs<br/>reruns a broken job once"]
+      backupd["State backup, 03:30<br/>see the next diagram"]
+    end
   end
 
   subgraph infra["infra01, Docker host"]
     ro["hermes-ro account<br/>forced-command SSH allow-list"]
     helpers["Fixed root helpers via sudo<br/>docker ps / stats, Kuma metrics"]
     docker["Docker containers<br/>Jellyfin, Pi-hole, Uptime Kuma, ..."]
+    kuma["Uptime Kuma<br/>push monitors"]
   end
 
   alfred <--> you
@@ -81,7 +88,9 @@ flowchart LR
   gateway -.-> ollama
   cron --> gateway
   gateway -- "posts results" --> oracle
-  gateway -- "runs tool commands" --> sandbox
+  gateway -- "docker probe, then tool commands" --> papi
+  papi --> sandbox
+  gateway -- "release-watch" --> aweb
   sshkey -. "mounted read-only" .-> sandbox
   sandbox -- "ssh infra01 monitors" --> ro
   ro --> helpers
@@ -97,6 +106,11 @@ flowchart LR
   lgoogle -- "OAuth, both accounts" --> gapi
   lgateway -- "github-weekly" --> briefing
   lgateway -- "morning-check, morning-brief" --> morning
+  watchdog -. "reads logs, reruns as the agent" .-> gateway
+  watchdog -. "reads logs, reruns as the agent" .-> lgateway
+  watchdog -- "push up or down" --> kuma
+  backupd -- "push up or down" --> kuma
+  kuma -- "Slack alert when down" --> you
   op -- "secrets at run time" --> playbook
   playbook -- "SSH + Ansible" --> mini
 ```
@@ -122,14 +136,72 @@ Reading that from the left:
   `~/.ssh` is mounted into the container read-only, and its short aliases point at
   accounts that accept a fixed allow-list of status commands and nothing else. The
   agent cannot obtain a shell anywhere.
-- **Scheduled work posts into one channel.** Hermes has its own scheduler, which is why
-  the mini is configured never to sleep, and results go to the home channel rather than
-  a DM so there is a visible history. The jobs themselves are created in Hermes, not by
+- **Scheduled work posts into channels, never a DM.** Hermes has its own scheduler, which
+  is why the mini is configured never to sleep. Alfred's jobs post to `oracle`; Lucius's
+  morning jobs post to `morning` and `github-weekly` to his home channel, `briefing`, so
+  there is a visible history. The jobs themselves are created in Hermes, not by
   this playbook — Ansible's part is keeping the machine awake and the gateway running.
 - **Nothing here is configured by hand.** A separate Linux control node owns the whole
   configuration, and secrets are read from 1Password at run time and rendered straight
   into the service account's `~/.hermes/.env`, so they are never committed to this repo
   and never pasted into a file by a person.
+- **Two root daemons sit outside both agents.** The watchdog reads each agent's log every
+  five minutes, reruns a job whose run went wrong once, and reports to an Uptime Kuma push
+  monitor. The state backup copies what the agents have learned to the NAS every night;
+  it has its own diagram below. Neither writes to an agent's files.
+
+### The nightly state backup
+
+```mermaid
+flowchart LR
+  subgraph ctl["Control node, deploy only"]
+    bplay["hermes-host.yml --tags backup"]
+    bvault["1Password vault: Agent Backup<br/>its own read-only service account<br/>token in its own subshell"]
+  end
+
+  subgraph bmini["Mac mini"]
+    subgraph homes["Agent homes, sudo -u"]
+      incl["Included<br/>memories, databases, sessions, cron,<br/>SOUL.md, config.yaml, skill state,<br/>Holographic copy, logs, .hermes-state,<br/>Lucius: Google credentials<br/>Alfred: .ssh"]
+      excl["Excluded<br/>.env, auth.json, Hermes backups/,<br/>code, caches"]
+    end
+    subgraph broot["root"]
+      bdaemon["LaunchDaemon com.titanmanor.hermes-backup<br/>daily 03:30<br/>Sunday: prune + 10% read-back"]
+      bfiles[("Root-only files, 0600<br/>restic password, Kuma push URL,<br/>SFTP key, pinned NAS host key")]
+      staging[("Staging folder, plaintext<br/>deleted after every run")]
+      restic["restic<br/>encrypts and deduplicates<br/>on the Mac mini"]
+      scratch[("Scratch folder, root 0700<br/>restore check: SHA-256 vs the<br/>run's staging copy,<br/>PRAGMA integrity_check")]
+    end
+  end
+
+  subgraph nas["NAS (SFTP)"]
+    sftp["Backup user<br/>SFTP only, one shared folder"]
+    repo[("restic repository<br/>ciphertext only")]
+    csync["Cloud Sync<br/>off-site copy, upload only"]
+  end
+
+  bkuma["Uptime Kuma push monitor<br/>Agent state backup<br/>26 h heartbeat"]
+  balert["Slack alert"]
+
+  bvault -- "secrets" --> bplay
+  bplay -- "places once, SSH + Ansible" --> bfiles
+  bdaemon -- "step 1: stage as each agent<br/>SQLite backup API + quick_check" --> staging
+  incl --> staging
+  excl -. "never copied" .-x staging
+  bdaemon -- "step 2: back up" --> restic
+  staging --> restic
+  bfiles -. "password, key, host key" .-> restic
+  restic -- "step 3: SFTP, pinned host key" --> sftp
+  sftp --> repo
+  repo --> csync
+  bdaemon -- "step 4: push up or down" --> bkuma
+  bkuma -- "down, or no push in 26 h" --> balert
+  repo -. "restore: restic restore" .-> scratch
+```
+
+restic encrypts on the Mac mini, so the NAS and the off-site copy only ever hold
+ciphertext. The 1Password token is used only during a deploy. After that, the daemon
+needs nothing but its root-only files. Details, the restore steps and the rebuild
+runbook: [Nightly state backup](#nightly-state-backup).
 
 ---
 
